@@ -4,7 +4,7 @@
  */
 
 import type { Card, Game, Paged } from '../../types/api';
-import { request } from './client';
+import { request, type CallOptions } from './client';
 
 export type CardsQuery = {
   /** Código de juego (p. ej. mtg) */
@@ -16,8 +16,8 @@ export type CardsQuery = {
 };
 
 /** GET /games — juegos activos con sus formatos */
-export function listGames(signal?: AbortSignal): Promise<Paged<Game>> {
-  return request<Paged<Game>>('/games', { auth: 'none', signal });
+export function listGames(options: CallOptions = {}): Promise<Paged<Game>> {
+  return request<Paged<Game>>('/games', { auth: 'none', ...options });
 }
 
 /** GET /games/{code} — un juego por código */

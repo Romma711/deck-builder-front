@@ -1125,6 +1125,220 @@ export interface paths {
         };
         trace?: never;
     };
+    "/api/v3/orgs/{orgId}/invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Invitaciones activas (rol mínimo: admin) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    orgId: components["parameters"]["orgId"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Invitaciones no usadas, no revocadas y vigentes */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data?: components["schemas"]["Invitation"][];
+                            meta?: components["schemas"]["ListMeta"];
+                        };
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+            };
+        };
+        put?: never;
+        /** Crear link de invitación (admin+; admin y owner solo los otorga un owner) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    orgId: components["parameters"]["orgId"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /**
+                         * @default member
+                         * @enum {string}
+                         */
+                        role?: "member" | "admin" | "owner";
+                    };
+                };
+            };
+            responses: {
+                /** @description Invitación creada. `token` solo se devuelve acá (de un solo uso, vence en 7 días) */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Invitation"];
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v3/orgs/{orgId}/invitations/{invitationId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Revocar invitación (rol mínimo: admin) */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    orgId: components["parameters"]["orgId"];
+                    invitationId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Revocada */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v3/invitations/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Vista previa de una invitación (pública; el token es el secreto) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    token: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Invitación activa */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["InvitationPreview"];
+                    };
+                };
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v3/invitations/{token}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Aceptar invitación (suma al usuario con el rol invitado y consume el link) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    token: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Organización a la que se sumó, con su rol */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Organization"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                /** @description Invitación inexistente, usada, revocada o vencida */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Ya es miembro (la invitación no se consume) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1134,6 +1348,7 @@ export interface components {
                 /** @enum {string} */
                 code: "NOT_FOUND" | "UNAUTHORIZED" | "FORBIDDEN" | "INVALID_ID" | "CONFLICT" | "VALIDATION_ERROR" | "RATE_LIMITED" | "INTERNAL";
                 message: string;
+                /** @description Campo → código de validación. Las claves usan los nombres del JSON (`deck_size`, `cards[0].quantity`, `cards.<Nombre>`) y los valores son códigos (`required`, `min`, `max=4_copies`, `format_range=[60,60]`, `mismatch_cards=58`...). */
                 details?: {
                     [key: string]: string;
                 };
@@ -1291,11 +1506,36 @@ export interface components {
             /** Format: uuid */
             user_id?: string;
             username?: string;
-            /** Format: email */
+            /**
+             * Format: email
+             * @description Solo para admin y owner (y el propio)
+             */
             email?: string;
             role?: components["schemas"]["Role"];
             /** Format: date-time */
             joined_at?: string;
+        };
+        Invitation: {
+            /** Format: uuid */
+            id?: string;
+            role?: components["schemas"]["Role"];
+            /** Format: date-time */
+            expires_at?: string;
+            /** Format: date-time */
+            created_at?: string;
+            inviter_username?: string;
+            /** @description Solo en la respuesta de creación */
+            token?: string;
+        };
+        InvitationPreview: {
+            /** Format: uuid */
+            org_id?: string;
+            org_name?: string;
+            org_slug?: string;
+            role?: components["schemas"]["Role"];
+            inviter_username?: string;
+            /** Format: date-time */
+            expires_at?: string;
         };
     };
     responses: {

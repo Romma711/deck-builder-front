@@ -24,6 +24,8 @@ const ATTRIBUTE_LABELS: Record<string, string> = {
   kind: 'clase',
   colors: 'colores',
   mana_value: 'valor de maná',
+  image: 'imagen',
+  quantity: 'cantidad',
   hp: 'PS',
   energy_type: 'tipo de energía',
   life: 'vida',
@@ -76,6 +78,8 @@ export function describeReason(reason: string): string {
       return 'Es demasiado largo';
     case 'email':
       return 'Ingresá un email válido';
+    case 'url':
+      return 'Debe ser una URL válida';
     case 'uuid':
       return 'Identificador inválido';
     case 'lowercase_slug_1_50':

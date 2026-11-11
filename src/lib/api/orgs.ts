@@ -6,6 +6,8 @@
 import type {
   AddMemberInput,
   CreateOrgInput,
+  Invitation,
+  InvitationPreview,
   ListMeta,
   Member,
   Organization,
@@ -66,4 +68,36 @@ export function removeMember(orgId: string, userId: string): Promise<void> {
     `/orgs/${encodeURIComponent(orgId)}/members/${encodeURIComponent(userId)}`,
     { method: 'DELETE' },
   );
+}
+
+// ---------------------------------------------------------------------------
+// Invitaciones por link
+// ---------------------------------------------------------------------------
+
+/** POST /orgs/{orgId}/invitations — crea un link (admin+). El token solo viene acá. */
+export function createInvitation(orgId: string, role: Role): Promise<Invitation> {
+  return request<Invitation>(`/orgs/${encodeURIComponent(orgId)}/invitations`, { method: 'POST', body: { role } });
+}
+
+/** GET /orgs/{orgId}/invitations — invitaciones activas (admin+) */
+export function listInvitations(orgId: string): Promise<{ data: Invitation[]; meta?: ListMeta }> {
+  return request<{ data: Invitation[]; meta?: ListMeta }>(`/orgs/${encodeURIComponent(orgId)}/invitations`);
+}
+
+/** DELETE /orgs/{orgId}/invitations/{id} — revocar (admin+) */
+export function revokeInvitation(orgId: string, invitationId: string): Promise<void> {
+  return request<void>(
+    `/orgs/${encodeURIComponent(orgId)}/invitations/${encodeURIComponent(invitationId)}`,
+    { method: 'DELETE' },
+  );
+}
+
+/** GET /invitations/{token} — vista previa pública (el token es el secreto) */
+export function previewInvitation(token: string): Promise<InvitationPreview> {
+  return request<InvitationPreview>(`/invitations/${encodeURIComponent(token)}`, { auth: 'none' });
+}
+
+/** POST /invitations/{token}/accept — suma al usuario a la org (consume el link) */
+export function acceptInvitation(token: string): Promise<Organization> {
+  return request<Organization>(`/invitations/${encodeURIComponent(token)}/accept`, { method: 'POST' });
 }

@@ -41,6 +41,7 @@ const canonical = new URL(Astro.url.pathname, Astro.site ?? Astro.url).toString(
 		<meta property="og:url" content={canonical} />
 		{image && <meta property="og:image" content={image} />}
 		<meta name="twitter:card" content={image ? 'summary_large_image' : 'summary'} />
+		<slot name="head" />
 	</head>
 	<body class="min-h-screen bg-slate-950 text-slate-100 antialiased">
 		<SiteHeader client:load currentPath={Astro.url.pathname} />

@@ -18,10 +18,16 @@ if (!isUuid(id)) return new Response(null, { status: 404 });
 // El servidor no tiene el token del usuario: solo ve mazos PÚBLICOS. Un mazo
 // privado (o un fallo/timeout) deja `deck` en null y el cliente lo pide con
 // su sesión.
-const signal = AbortSignal.timeout(SERVER_FETCH_TIMEOUT_MS);
+// Se reenvía la IP del visitante (la agrega el reverse proxy): si no, la API
+// vería la del servidor de Astro y todas las visitas compartirían rate limit.
+const forwardedFor = Astro.request.headers.get('x-forwarded-for');
+const call = {
+  signal: AbortSignal.timeout(SERVER_FETCH_TIMEOUT_MS),
+  headers: forwardedFor ? { 'X-Forwarded-For': forwardedFor } : undefined,
+};
 const [deck, games] = await Promise.all([
-  decksApi.getDeck(id, signal).catch((): Deck | null => null),
-  catalogApi.listGames(signal).then(({ data }) => data).catch(() => []),
+  decksApi.getDeck(id, call).catch((): Deck | null => null),
+  catalogApi.listGames(call).then(({ data }) => data).catch(() => []),
 ]);
 
 const game = deck ? games.find((g) => g.code === deck.game) : undefined;

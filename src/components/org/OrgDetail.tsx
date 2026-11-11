@@ -21,6 +21,7 @@ import { Button } from '../ui/Button';
 import { Input } from '../ui/Input';
 import { LocalDate } from '../ui/LocalDate';
 import { Select } from '../ui/Select';
+import { InvitationsSection } from './InvitationsSection';
 import { RoleBadge } from './RoleBadge';
 
 /** Errores con significado propio dentro de una org. */
@@ -142,6 +143,8 @@ function OrgDetailContent({ orgId }: Props) {
 
       <MembersSection org={org} members={members} me={me} onChanged={load} />
 
+      {canAddMembers(myRole) && <InvitationsSection org={org} />}
+
       {canManageOrg(myRole) && <OrgSettings org={org} onSaved={load} />}
 
       <DangerZone org={org} me={me} />
@@ -202,12 +205,8 @@ function MembersSection({ org, members, me, onChanged }: MembersProps) {
                   {isMe && <span className="ml-2 text-xs text-slate-400">(vos)</span>}
                 </p>
                 <p className="truncate text-xs text-slate-400">
-                  {member.email}
-                  {member.joined_at && (
-                    <>
-                      {' · '}desde el <LocalDate value={member.joined_at} />
-                    </>
-                  )}
+                  {[member.email, member.joined_at ? 'desde el ' : undefined].filter(Boolean).join(' · ')}
+                  {member.joined_at && <LocalDate value={member.joined_at} />}
                 </p>
               </div>
 
