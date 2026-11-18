@@ -207,7 +207,8 @@ export interface CreateOrgInput {
 export interface Member {
   user_id: string; // uuid
   username: string;
-  email: string;
+  /** Solo lo reciben admin y owner (y cada uno el suyo) */
+  email?: string;
   role: Role;
   joined_at?: string;
 }
@@ -220,4 +221,29 @@ export interface AddMemberInput {
 
 export interface UpdateMemberRoleInput {
   role: Role;
+}
+
+// ---------------------------------------------------------------------------
+// Invitaciones
+// ---------------------------------------------------------------------------
+
+/** Link de invitación a una org (un solo uso, vence en 7 días) */
+export interface Invitation {
+  id: string; // uuid
+  role: Role;
+  expires_at: string;
+  created_at: string;
+  inviter_username?: string;
+  /** Solo en la respuesta de creación: después no se puede recuperar */
+  token?: string;
+}
+
+/** Vista previa pública de una invitación */
+export interface InvitationPreview {
+  org_id: string;
+  org_name: string;
+  org_slug: string;
+  role: Role;
+  inviter_username?: string;
+  expires_at: string;
 }

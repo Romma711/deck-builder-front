@@ -1,0 +1,14 @@
+# Contexto de build mínimo.
+.git
+.github
+node_modules
+dist
+.astro
+.env
+.env.*
+!.env.example
+PLAN.md
+*.md
+Dockerfile
+.dockerignore
+.vscode

@@ -1,0 +1,22 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import { InviteAccept } from '../../components/org/InviteAccept';
+
+// On-demand: el token es dinámico y la página no debe cachearse ni indexarse.
+export const prerender = false;
+
+const { token } = Astro.params;
+// Tokens: 32 bytes en base64url (43 caracteres). Otro formato nunca existe.
+if (!token || !/^[A-Za-z0-9_-]{43}$/.test(token)) return new Response(null, { status: 404 });
+
+// El token es un secreto en la URL: que no viaje como Referer a otros sitios.
+Astro.response.headers.set('Referrer-Policy', 'no-referrer');
+Astro.response.headers.set('Cache-Control', 'no-store');
+---
+
+<Layout title="Invitación — Deck Builder" noindex>
+  <meta slot="head" name="referrer" content="no-referrer" />
+  <main class="mx-auto max-w-lg px-4 py-16">
+    <InviteAccept client:load token={token} />
+  </main>
+</Layout>

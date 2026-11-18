@@ -14,8 +14,23 @@
 import type { ApiErrorBody, ErrorCode, TokenPair } from '../../types/api';
 import { clearSession, ensureAccessToken, refreshSession } from '../session/session';
 
-/** URL base del backend Go (configurar PUBLIC_API_URL en .env) */
-const API_BASE = (import.meta.env.PUBLIC_API_URL ?? 'http://localhost:8080') + '/api/v3';
+/**
+ * URL base de la API, según dónde corre el código:
+ * - SSR (servidor Node): `API_INTERNAL_URL` en runtime (en Docker, la red
+ *   interna: `http://api:8080`), o `PUBLIC_API_URL` como respaldo.
+ * - Navegador: `PUBLIC_API_URL` (inyectada en el build) o, si está vacía, el
+ *   mismo origen de la página. Detrás de un reverse proxy que sirve `/api`
+ *   no hace falta CORS y la misma imagen sirve para cualquier dominio.
+ */
+function apiBase(): string {
+  const configured = import.meta.env.PUBLIC_API_URL || undefined;
+  const origin = import.meta.env.SSR
+    ? (process.env.API_INTERNAL_URL ?? configured ?? 'http://localhost:8080')
+    : (configured ?? window.location.origin);
+  return `${origin.replace(/\/+$/, '')}/api/v3`;
+}
+
+const API_BASE = apiBase();
 
 /** Evento global: la sesión murió y la UI debe reaccionar (redirect a /login). */
 export const SESSION_EXPIRED_EVENT = 'deckbuilder:session-expired';
@@ -55,6 +70,9 @@ export class ApiError extends Error {
  *   ni intenta refresh.
  */
 export type AuthMode = 'required' | 'optional' | 'none';
+
+/** Opciones de transporte para llamadas desde el servidor (SSR). */
+export type CallOptions = Pick<RequestInit, 'signal' | 'headers'>;
 
 export interface RequestOptions extends Omit<RequestInit, 'body'> {
   /** Serializado a JSON automáticamente */

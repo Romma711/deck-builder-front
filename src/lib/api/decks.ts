@@ -10,7 +10,7 @@
  */
 
 import type { Card, CardInput, Deck, DeckInput, PagedMeta } from '../../types/api';
-import { request } from './client';
+import { request, type CallOptions } from './client';
 
 export type DecksQuery = {
   game?: string;
@@ -53,8 +53,8 @@ export function createDeck(input: DeckInput): Promise<Deck> {
 }
 
 /** GET /decks/{id} — detalle (privado ajeno → 404) */
-export function getDeck(id: string, signal?: AbortSignal): Promise<Deck> {
-  return request<Deck>(`/decks/${encodeURIComponent(id)}`, { auth: 'optional', signal });
+export function getDeck(id: string, options: CallOptions = {}): Promise<Deck> {
+  return request<Deck>(`/decks/${encodeURIComponent(id)}`, { auth: 'optional', ...options });
 }
 
 /** PUT /decks/{id} — reemplazo completo (solo el dueño) */

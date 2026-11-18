@@ -69,7 +69,9 @@ export function mapDeckServerErrors(error: unknown, entries: DraftEntry[]): Deck
     match = CARD_INDEX.exec(key);
     const indexed = match ? entries[Number(match[1])] : undefined;
     if (match && indexed) {
-      result.cards[indexed.key] = append(result.cards[indexed.key], `${attributeLabel(match[2])}: ${message}`);
+      // `cards[0].card.image` (binding) o `cards[0].mana_value` (GameSpec).
+      const attribute = match[2].replace(/^card\./, '');
+      result.cards[indexed.key] = append(result.cards[indexed.key], `${attributeLabel(attribute)}: ${message}`);
       continue;
     }
 

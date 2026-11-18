@@ -26,7 +26,11 @@ export type ApiContract = [
   SameKeys<Api.DeckInput, Schemas['DeckInput']>,
   SameKeys<Api.Organization, Schemas['Organization']>,
   SameKeys<Api.Member, Schemas['Member']>,
+  SameKeys<Api.Invitation, Schemas['Invitation']>,
+  SameKeys<Api.InvitationPreview, Schemas['InvitationPreview']>,
 ];
 
 /** Cada posición debe ser `true`; un `never` indica el schema desalineado. */
-export const apiContractHolds: ApiContract = [true, true, true, true, true, true, true, true, true, true, true, true];
+export const apiContractHolds: ApiContract = [
+  true, true, true, true, true, true, true, true, true, true, true, true, true, true,
+];
