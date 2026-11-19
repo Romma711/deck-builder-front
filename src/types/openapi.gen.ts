@@ -545,6 +545,147 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v3/cards/lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Búsqueda agrupada por carta, con todas sus impresiones (editor)
+         * @description Busca en el catálogo propio. Si no hay coincidencias y el juego tiene respaldo en vivo, consulta al proveedor externo: esas impresiones no tienen `id` hasta importarlas con `POST /cards/import`.
+         */
+        get: {
+            parameters: {
+                query: {
+                    game: string;
+                    q: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Cartas agrupadas (máximo 20) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data?: components["schemas"]["CardGroup"][];
+                            meta?: {
+                                total?: number;
+                                /** @enum {string} */
+                                source?: "catalog" | "external";
+                                external_error?: boolean;
+                            };
+                        };
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                401: components["responses"]["Unauthorized"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v3/cards/prints": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Todas las impresiones de una carta por nombre exacto */
+        get: {
+            parameters: {
+                query: {
+                    game: string;
+                    name: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Impresiones, las más nuevas primero */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data?: components["schemas"]["Card"][];
+                            meta?: components["schemas"]["ListMeta"];
+                        };
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v3/cards/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Importar al catálogo una impresión del respaldo en vivo */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        game: string;
+                        external_id: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Carta guardada (o la existente, si ya estaba) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Card"];
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                401: components["responses"]["Unauthorized"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v3/cards/{id}": {
         parameters: {
             query?: never;
@@ -1410,6 +1551,8 @@ export interface components {
             name?: string;
             /** @example LEB-161 */
             serial_set?: string;
+            /** @description Arte alternativo/paralelo; ausente = impresión normal */
+            variant?: string;
             /** Format: uri */
             image?: string;
             /**
@@ -1422,6 +1565,13 @@ export interface components {
             attributes?: {
                 [key: string]: unknown;
             };
+            /** @description Id en el proveedor externo (p. ej. Scryfall) */
+            external_id?: string;
+        };
+        /** @description Una carta (por nombre) con todas sus impresiones */
+        CardGroup: {
+            name?: string;
+            prints?: components["schemas"]["Card"][];
         };
         CardInput: {
             name: string;

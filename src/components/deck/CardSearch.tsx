@@ -2,17 +2,25 @@ import { useEffect, useId, useState } from 'react';
 import { catalogApi } from '../../lib/api';
 import { cardToInput } from '../../lib/api/decks';
 import { describeError, type ErrorDescription } from '../../lib/forms/errors';
-import { findCardByName, scryfallToCardInput } from '../../lib/scryfall/client';
-import type { Card, CardInput } from '../../types/api';
+import type { Card, CardGroup, CardInput, CatalogPrint } from '../../types/api';
 import { Alert } from '../ui/Alert';
 import { Button } from '../ui/Button';
 import { CardThumb, cardTypeLine } from './CardThumb';
 
 const MIN_QUERY = 2;
 const DEBOUNCE_MS = 300;
-const PAGE_SIZE = 20;
-/** Juegos con ayuda de Scryfall para cartas que no están en el catálogo */
-const SCRYFALL_GAMES = new Set(['mtg']);
+
+/** Rarezas conocidas (Magic); las de otros juegos se muestran tal cual. */
+const RARITY_LABELS: Record<string, string> = {
+  common: 'Común',
+  uncommon: 'Infrecuente',
+  rare: 'Rara',
+  mythic: 'Mítica',
+  special: 'Especial',
+  bonus: 'Bonus',
+};
+
+type Action = 'add' | 'leader' | 'partner';
 
 interface Props {
   game: string;
@@ -28,33 +36,53 @@ interface Props {
 type SearchState =
   | { status: 'idle' }
   | { status: 'loading' }
-  | { status: 'ready'; query: string; results: Card[]; total?: number }
+  | { status: 'ready'; query: string; groups: CardGroup[]; external: boolean; externalError: boolean }
   | { status: 'error'; error: ErrorDescription };
 
-type ScryfallState =
-  | { status: 'idle' }
-  | { status: 'loading' }
-  | { status: 'found'; card: CardInput }
-  | { status: 'not-found' }
-  | { status: 'error' };
+/** Identidad estable de una impresión: id del catálogo o, si no está, el del proveedor. */
+function printKey(print: CatalogPrint): string {
+  return print.id ?? `ext:${print.external_id}`;
+}
+
+function attr(print: CatalogPrint, key: string): string | undefined {
+  const value = print.attributes?.[key];
+  return typeof value === 'string' && value ? value : undefined;
+}
+
+/** "Secret Lair Countdown · SLC-114 · Rara · 2026" */
+function printLabel(print: CatalogPrint): string {
+  const rarity = attr(print, 'rarity');
+  return [
+    attr(print, 'set_name'),
+    print.serial_set,
+    rarity ? (RARITY_LABELS[rarity] ?? rarity) : undefined,
+    attr(print, 'released_at')?.slice(0, 4),
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
 
 /**
- * Buscador de cartas del editor contra el catálogo del backend
- * (`GET /cards?game=&q=`). Si no hay resultados y el juego lo soporta,
- * ofrece buscar la carta en Scryfall para agregarla igual: el backend la
- * valida con su GameSpec al guardar el mazo.
+ * Buscador de cartas del editor (`GET /cards/lookup`): resultados agrupados
+ * por carta, cada una con todas sus impresiones para elegir la exacta.
+ *
+ * Si el catálogo propio no tiene la carta, el backend consulta al proveedor
+ * del juego; esas impresiones se importan al catálogo al agregarlas.
  */
 export function CardSearch({ game, allowLeader, allowPartner, onAdd, onSetLeader, onSetPartner }: Props) {
   const inputId = useId();
   const resultsId = useId();
   const [query, setQuery] = useState('');
   const [search, setSearch] = useState<SearchState>({ status: 'idle' });
-  const [scryfall, setScryfall] = useState<ScryfallState>({ status: 'idle' });
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<ErrorDescription | null>(null);
   const trimmed = query.trim();
 
   // Búsqueda con debounce; cada búsqueda nueva cancela la anterior.
   useEffect(() => {
-    setScryfall({ status: 'idle' });
+    setExpanded(null);
+    setActionError(null);
     if (trimmed.length < MIN_QUERY || !game) {
       setSearch({ status: 'idle' });
       return;
@@ -63,8 +91,16 @@ export function CardSearch({ game, allowLeader, allowPartner, onAdd, onSetLeader
     const timer = window.setTimeout(() => {
       setSearch({ status: 'loading' });
       catalogApi
-        .listCards({ game, q: trimmed, limit: PAGE_SIZE }, controller.signal)
-        .then(({ data, meta }) => setSearch({ status: 'ready', query: trimmed, results: data, total: meta?.total }))
+        .lookupCards(game, trimmed, controller.signal)
+        .then(({ data, meta }) =>
+          setSearch({
+            status: 'ready',
+            query: trimmed,
+            groups: data,
+            external: meta.source === 'external',
+            externalError: meta.external_error,
+          }),
+        )
         .catch((error: unknown) => {
           if (controller.signal.aborted) return;
           setSearch({ status: 'error', error: describeError(error) });
@@ -76,40 +112,72 @@ export function CardSearch({ game, allowLeader, allowPartner, onAdd, onSetLeader
     };
   }, [game, trimmed]);
 
-  async function searchScryfall() {
-    setScryfall({ status: 'loading' });
-    try {
-      const card = await findCardByName(trimmed);
-      setScryfall(card ? { status: 'found', card: scryfallToCardInput(card) } : { status: 'not-found' });
-    } catch {
-      setScryfall({ status: 'error' });
+  /** Aplica la acción; si la impresión no está en el catálogo, la importa antes. */
+  async function apply(action: Action, print: CatalogPrint) {
+    setActionError(null);
+    let card: Card;
+    if (print.id) {
+      card = print as Card;
+    } else {
+      setBusy(printKey(print));
+      try {
+        card = await catalogApi.importCard(game, print.external_id ?? '');
+      } catch (error) {
+        setActionError(describeError(error, { NOT_FOUND: 'Esa impresión ya no está disponible en el proveedor' }));
+        return;
+      } finally {
+        setBusy(null);
+      }
     }
+    const input = cardToInput(card);
+    if (action === 'leader') onSetLeader(input);
+    else if (action === 'partner') onSetPartner(input);
+    else onAdd(input);
   }
 
-  const results = search.status === 'ready' ? search.results : [];
+  const groups = search.status === 'ready' ? search.groups : [];
   // Enter solo actúa sobre resultados de la consulta ACTUAL (no de una búsqueda vieja aún en pantalla).
-  const enterTarget = search.status === 'ready' && search.query === trimmed ? results[0] : undefined;
+  const enterTarget = search.status === 'ready' && search.query === trimmed ? groups[0]?.prints[0] : undefined;
 
-  function renderActions(card: CardInput) {
+  function renderActions(print: CatalogPrint, name: string) {
+    const loading = busy === printKey(print);
     return (
       <div className="flex shrink-0 gap-1">
         {allowLeader && (
-          <Button variant="ghost" className="px-2 py-1" aria-label={`Elegir ${card.name} como líder`} onClick={() => onSetLeader(card)}>
+          <Button
+            variant="ghost"
+            className="px-2 py-1"
+            disabled={busy !== null}
+            aria-label={`Elegir ${name} (${print.serial_set}) como líder`}
+            onClick={() => void apply('leader', print)}
+          >
             Líder
           </Button>
         )}
         {allowPartner && (
-          <Button variant="ghost" className="px-2 py-1" aria-label={`Elegir ${card.name} como partner`} onClick={() => onSetPartner(card)}>
+          <Button
+            variant="ghost"
+            className="px-2 py-1"
+            disabled={busy !== null}
+            aria-label={`Elegir ${name} (${print.serial_set}) como partner`}
+            onClick={() => void apply('partner', print)}
+          >
             Partner
           </Button>
         )}
-        <Button variant="secondary" className="px-2 py-1" aria-label={`Agregar ${card.name} al mazo`} onClick={() => onAdd(card)}>
+        <Button
+          variant="secondary"
+          className="px-2 py-1"
+          loading={loading}
+          disabled={busy !== null && !loading}
+          aria-label={`Agregar ${name} (${print.serial_set}) al mazo`}
+          onClick={() => void apply('add', print)}
+        >
           + Agregar
         </Button>
       </div>
     );
   }
-  const canUseScryfall = SCRYFALL_GAMES.has(game);
 
   return (
     <section aria-labelledby={`${inputId}-title`} className="flex flex-col gap-3">
@@ -130,15 +198,15 @@ export function CardSearch({ game, allowLeader, allowPartner, onAdd, onSetLeader
           aria-describedby={`${inputId}-hint`}
           onChange={(event) => setQuery(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key === 'Enter' && enterTarget) {
+            if (event.key === 'Enter' && enterTarget && busy === null) {
               event.preventDefault();
-              onAdd(cardToInput(enterTarget));
+              void apply('add', enterTarget);
             }
           }}
           className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100 placeholder-slate-400 focus-visible:outline-2 focus-visible:outline-indigo-500"
         />
         <p id={`${inputId}-hint`} className="text-xs text-slate-400">
-          Escribí al menos {MIN_QUERY} letras.
+          Escribí al menos {MIN_QUERY} letras. Abrí «impresiones» para elegir la edición exacta.
         </p>
       </div>
 
@@ -150,70 +218,71 @@ export function CardSearch({ game, allowLeader, allowPartner, onAdd, onSetLeader
         )}
 
         {search.status === 'error' && <Alert title={search.error.title} message={search.error.message} />}
+        {actionError && <Alert title={actionError.title} message={actionError.message} />}
 
-        {search.status === 'ready' && results.length > 0 && (
-          <>
-            <ul className="flex max-h-[28rem] flex-col divide-y divide-slate-800 overflow-y-auto rounded-xl border border-slate-800 bg-slate-900">
-              {results.map((card) => {
-                const input = cardToInput(card);
-                return (
-                  <li key={card.id} className="flex items-center gap-3 p-2">
-                    <CardThumb card={input} />
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium text-slate-100">{card.name}</p>
-                      <p className="truncate text-xs text-slate-400">
-                        {[card.serial_set, cardTypeLine(input)].filter(Boolean).join(' · ')}
-                      </p>
-                    </div>
-                    {renderActions(input)}
-                  </li>
-                );
-              })}
-            </ul>
-            {search.total !== undefined && search.total > results.length && (
-              <p className="text-xs text-slate-400">
-                Mostrando {results.length} de {search.total}. Refiná la búsqueda para ver más.
-              </p>
-            )}
-          </>
+        {search.status === 'ready' && search.external && groups.length > 0 && (
+          <p className="text-xs text-amber-300">
+            Estas cartas todavía no están en el catálogo: se importan al agregarlas.
+          </p>
         )}
 
-        {search.status === 'ready' && results.length === 0 && (
-          <div className="flex flex-col gap-3 rounded-xl border border-dashed border-slate-700 p-4">
-            <p className="text-sm text-slate-300">
-              No hay cartas que coincidan con «{trimmed}» en el catálogo.
-            </p>
-            {canUseScryfall && scryfall.status === 'idle' && (
-              <div>
-                <Button variant="secondary" onClick={() => void searchScryfall()}>
-                  Buscar en Scryfall
-                </Button>
-              </div>
-            )}
-            {scryfall.status === 'loading' && (
-              <p className="text-sm text-slate-400" role="status">
-                Consultando Scryfall…
-              </p>
-            )}
-            {scryfall.status === 'not-found' && (
-              <p className="text-sm text-slate-400">Scryfall tampoco encontró esa carta.</p>
-            )}
-            {scryfall.status === 'error' && (
-              <p className="text-sm text-red-400">No se pudo consultar Scryfall. Probá de nuevo.</p>
-            )}
-            {scryfall.status === 'found' && (
-              <div className="flex items-center gap-3 rounded-lg bg-slate-900 p-2">
-                <CardThumb card={scryfall.card} />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium text-slate-100">{scryfall.card.name}</p>
-                  <p className="truncate text-xs text-slate-400">
-                    {scryfall.card.serial_set} · datos de Scryfall
-                  </p>
-                </div>
-                {renderActions(scryfall.card)}
-              </div>
-            )}
-          </div>
+        {search.status === 'ready' && groups.length > 0 && (
+          <ul className="flex max-h-[32rem] flex-col divide-y divide-slate-800 overflow-y-auto rounded-xl border border-slate-800 bg-slate-900">
+            {groups.map((group) => {
+              const latest = group.prints[0];
+              const isOpen = expanded === group.name;
+              const listId = `${resultsId}-${group.name}`;
+              return (
+                <li key={group.name} className="flex flex-col">
+                  <div className="flex items-center gap-3 p-2">
+                    <CardThumb card={latest} />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium text-slate-100">{group.name}</p>
+                      <p className="truncate text-xs text-slate-400">{cardTypeLine(latest)}</p>
+                      {group.prints.length > 1 ? (
+                        <button
+                          type="button"
+                          aria-expanded={isOpen}
+                          aria-controls={listId}
+                          onClick={() => setExpanded(isOpen ? null : group.name)}
+                          className="text-xs text-indigo-300 hover:underline focus-visible:outline-2 focus-visible:outline-indigo-500"
+                        >
+                          {isOpen ? 'Ocultar' : 'Ver'} {group.prints.length} impresiones
+                        </button>
+                      ) : (
+                        <p className="truncate text-xs text-slate-400">{printLabel(latest)}</p>
+                      )}
+                    </div>
+                    {renderActions(latest, group.name)}
+                  </div>
+
+                  {isOpen && (
+                    <ul
+                      id={listId}
+                      aria-label={`Impresiones de ${group.name}`}
+                      className="flex max-h-80 flex-col divide-y divide-slate-800/60 overflow-y-auto border-t border-slate-800 bg-slate-950/60"
+                    >
+                      {group.prints.map((print) => (
+                        <li key={printKey(print)} className="flex items-center gap-3 py-1.5 pr-2 pl-6">
+                          <CardThumb card={print} />
+                          <p className="min-w-0 flex-1 truncate text-xs text-slate-300">{printLabel(print)}</p>
+                          {renderActions(print, group.name)}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+
+        {search.status === 'ready' && groups.length === 0 && (
+          <p className="rounded-xl border border-dashed border-slate-700 p-4 text-sm text-slate-300">
+            {search.externalError
+              ? `No hay cartas con «${trimmed}» en el catálogo y no se pudo consultar al proveedor externo. Probá de nuevo en un rato.`
+              : `No encontramos cartas con «${trimmed}».`}
+          </p>
         )}
       </div>
     </section>

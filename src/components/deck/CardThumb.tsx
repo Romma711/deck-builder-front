@@ -1,3 +1,5 @@
+import { useState } from 'react';
+
 /** Atributos que describen el tipo según el GameSpec de cada juego, en orden de preferencia. */
 const TYPE_ATTRIBUTES = ['type_line', 'type', 'card_type', 'kind'];
 
@@ -11,9 +13,14 @@ export function cardTypeLine(card: { attributes?: Record<string, unknown> }): st
 }
 
 interface Props {
-  /** Card del backend o CardInput del borrador */
-  card: { name: string; image?: string };
+  /** Card del backend, CardInput del borrador o impresión de una búsqueda */
+  card: { name: string; image?: string; attributes?: Record<string, unknown> };
   size?: 'sm' | 'lg';
+  /**
+   * Permite dar vuelta las cartas de dos caras. Desactivarlo cuando la
+   * miniatura está dentro de otro control (p. ej. un enlace).
+   */
+  flippable?: boolean;
 }
 
 const SIZES = {
@@ -21,8 +28,27 @@ const SIZES = {
   lg: 'h-56 w-40 rounded-xl',
 };
 
-/** Miniatura de carta con placeholder cuando no hay imagen. */
-export function CardThumb({ card, size = 'sm' }: Props) {
+interface Face {
+  name: string;
+  image: string;
+}
+
+/** Caras con imagen propia (dos caras, modales, reversibles), si las hay. */
+function facesOf(card: Props['card']): Face[] {
+  const faces = card.attributes?.faces;
+  if (!Array.isArray(faces)) return [];
+  return faces.flatMap((face) => {
+    const { name, image } = (face ?? {}) as Partial<Face>;
+    return typeof name === 'string' && typeof image === 'string' && image ? [{ name, image }] : [];
+  });
+}
+
+/** Miniatura de carta con placeholder cuando no hay imagen; las de dos caras se pueden dar vuelta. */
+export function CardThumb({ card, size = 'sm', flippable = true }: Props) {
+  const [side, setSide] = useState(0);
+  const faces = facesOf(card);
+  const canFlip = flippable && faces.length > 1;
+
   if (!card.image) {
     return (
       <div
@@ -33,13 +59,35 @@ export function CardThumb({ card, size = 'sm' }: Props) {
       </div>
     );
   }
-  return (
+
+  const shown = canFlip ? faces[side] : { name: card.name, image: card.image };
+  const img = (
     <img
-      src={card.image}
-      alt={size === 'lg' ? card.name : ''}
+      src={shown.image}
+      alt={size === 'lg' ? shown.name : ''}
       loading="lazy"
       decoding="async"
       className={`${SIZES[size]} shrink-0 bg-slate-800 object-cover`}
     />
+  );
+  if (!canFlip) return img;
+
+  const next = faces[(side + 1) % faces.length];
+  return (
+    <button
+      type="button"
+      onClick={() => setSide((current) => (current + 1) % faces.length)}
+      aria-label={`Dar vuelta ${card.name}: ver ${next.name}`}
+      title={`Ver ${next.name}`}
+      className="relative shrink-0 rounded focus-visible:outline-2 focus-visible:outline-indigo-500"
+    >
+      {img}
+      <span
+        aria-hidden="true"
+        className="absolute -right-1 -bottom-1 rounded-full bg-indigo-600 px-1 text-[10px] leading-4 text-white shadow"
+      >
+        ↻
+      </span>
+    </button>
   );
 }

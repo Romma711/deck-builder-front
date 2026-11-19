@@ -124,8 +124,29 @@ export interface Card {
   game: string;
   name: string;
   serial_set?: string; // p. ej. "LEB-161"
+  /** Arte alternativo/paralelo; ausente = impresión normal */
+  variant?: string;
   image?: string; // uri
   attributes?: Record<string, unknown>;
+  /** Id en el proveedor externo (p. ej. Scryfall) */
+  external_id?: string;
+}
+
+/** Impresión en una búsqueda: sin `id` si viene del respaldo en vivo (aún no está en el catálogo) */
+export type CatalogPrint = Omit<Card, 'id'> & { id?: string };
+
+/** Una carta (por nombre) con todas sus impresiones */
+export interface CardGroup {
+  name: string;
+  prints: CatalogPrint[];
+}
+
+export interface LookupMeta {
+  total: number;
+  /** `catalog`: catálogo propio; `external`: respaldo en vivo del proveedor */
+  source: 'catalog' | 'external';
+  /** El respaldo en vivo falló; se devolvió lo que había */
+  external_error: boolean;
 }
 
 /** Carta a crear/actualizar desde el editor (los mazos guardan cartas completas) */

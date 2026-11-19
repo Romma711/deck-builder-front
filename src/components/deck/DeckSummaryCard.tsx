@@ -22,7 +22,7 @@ export function DeckSummaryCard({ deck, orgName }: Props) {
       href={`/decks/${deck.id}`}
       className="flex h-full gap-3 rounded-xl border border-slate-800 bg-slate-900 p-4 transition-colors hover:border-slate-600 focus-visible:outline-2 focus-visible:outline-indigo-500"
     >
-      {deck.leader && <CardThumb card={deck.leader} />}
+      {deck.leader && <CardThumb card={deck.leader} flippable={false} />}
       <div className="flex min-w-0 flex-1 flex-col gap-2">
         <div className="flex items-start justify-between gap-2">
           <h3 className="font-semibold break-words text-slate-100">{deck.name}</h3>

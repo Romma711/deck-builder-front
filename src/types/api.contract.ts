@@ -19,6 +19,7 @@ export type ApiContract = [
   SameKeys<Api.Format, Schemas['Format']>,
   SameKeys<Api.Game, Schemas['Game']>,
   SameKeys<Api.Card, Schemas['Card']>,
+  SameKeys<Api.CardGroup, Schemas['CardGroup']>,
   SameKeys<Api.CardInput, Schemas['CardInput']>,
   SameKeys<Api.CardEntry, Schemas['CardEntry']>,
   SameKeys<Api.CardEntryInput, Schemas['CardEntryInput']>,
@@ -32,5 +33,5 @@ export type ApiContract = [
 
 /** Cada posición debe ser `true`; un `never` indica el schema desalineado. */
 export const apiContractHolds: ApiContract = [
-  true, true, true, true, true, true, true, true, true, true, true, true, true, true,
+  true, true, true, true, true, true, true, true, true, true, true, true, true, true, true,
 ];
