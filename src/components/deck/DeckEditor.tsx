@@ -3,12 +3,20 @@ import { ApiError, decksApi } from '../../lib/api';
 import { getFormat } from '../../lib/catalog/catalog';
 import { useCatalog } from '../../lib/catalog/useCatalog';
 import { draftFromDeck, draftReducer, draftToInput, emptyDraft, sameDraft, type DeckDraft } from '../../lib/deck/draft';
+import {
+  allowsPartner,
+  canBeCommander,
+  canPair,
+  colorIdentity,
+  describeIdentity,
+  isCommanderFormat,
+} from '../../lib/deck/commander';
 import { DESCRIPTION_MAX, NAME_MAX, validateDeck } from '../../lib/deck/rules';
 import { emptyServerErrors, mapDeckServerErrors, type DeckServerErrors } from '../../lib/deck/serverErrors';
 import { describeError, type ErrorDescription } from '../../lib/forms/errors';
 import { getMyOrgs } from '../../lib/org/myOrgs';
 import { getCurrentUser } from '../../lib/session/currentUser';
-import type { Organization } from '../../types/api';
+import type { CatalogPrint, Organization } from '../../types/api';
 import { RequireAuth } from '../auth/RequireAuth';
 import { FormatRulesSummary, GameFormatSelector } from '../catalog/GameFormatSelector';
 import { Alert } from '../ui/Alert';
@@ -115,6 +123,23 @@ function DeckEditorContent({ deckId }: Props) {
   const requiresLeader = format?.requires_leader ?? false;
   const fieldIssue = (target: 'name' | 'description') =>
     attempted ? validation.issues.find((issue) => issue.target === target)?.message : undefined;
+  const slotIssue = (target: 'leader' | 'partner') =>
+    serverErrors.fields[target] ?? validation.issues.find((issue) => issue.target === target)?.message;
+
+  // Commander/Brawl: solo se ofrecen las cartas que pueden ocupar cada slot.
+  const commanderFormat = isCommanderFormat(draft.game, draft.format);
+  const leader = draft.leader;
+  const identity = validation.commanderIdentity;
+  const canLead = (card: CatalogPrint) => requiresLeader && (!commanderFormat || canBeCommander(card, draft.format));
+  const canPartner = (card: CatalogPrint) =>
+    requiresLeader && leader !== undefined && (!commanderFormat || canPair(leader, card));
+  const warningFor = (card: CatalogPrint) => {
+    if (!identity) return undefined;
+    const outside = colorIdentity(card).some((color) => !identity.includes(color));
+    return outside ? `Fuera de la identidad de tu comandante (${describeIdentity(identity)})` : undefined;
+  };
+  // El slot de partner aparece si el comandante admite uno (o ya hay uno cargado).
+  const showPartner = leader !== undefined && (!commanderFormat || allowsPartner(leader) || draft.partner !== undefined);
 
   // Aviso del navegador al salir con cambios sin guardar.
   useEffect(() => {
@@ -301,8 +326,10 @@ function DeckEditorContent({ deckId }: Props) {
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
         <CardSearch
           game={draft.game}
-          allowLeader={requiresLeader}
-          allowPartner={requiresLeader && draft.leader !== undefined}
+          canLead={canLead}
+          canPartner={canPartner}
+          leaderLabel={commanderFormat ? 'Commander' : 'Líder'}
+          warningFor={warningFor}
           onAdd={(card) => dispatch({ type: 'addCard', card })}
           onSetLeader={(card) => dispatch({ type: 'setLeader', card })}
           onSetPartner={(card) => dispatch({ type: 'setPartner', card })}
@@ -322,8 +349,10 @@ function DeckEditorContent({ deckId }: Props) {
             <LeaderSlots
               leader={draft.leader}
               partner={draft.partner}
-              leaderError={serverErrors.fields.leader}
-              partnerError={serverErrors.fields.partner}
+              commander={commanderFormat}
+              showPartner={showPartner}
+              leaderError={slotIssue('leader')}
+              partnerError={slotIssue('partner')}
               onClearLeader={() => dispatch({ type: 'setLeader', card: undefined })}
               onClearPartner={() => dispatch({ type: 'setPartner', card: undefined })}
             />

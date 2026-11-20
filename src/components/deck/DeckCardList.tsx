@@ -68,7 +68,7 @@ export function DeckCardList({ entries, validation, serverErrors, onQuantityChan
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium text-slate-100">{entry.card.name}</p>
                   <p className="truncate text-xs text-slate-400">
-                    {[entry.card.serial_set, cardTypeLine(entry.card)].filter(Boolean).join(' · ')}
+                    {[entry.card.serial_set, entry.card.variant, cardTypeLine(entry.card)].filter(Boolean).join(' · ')}
                   </p>
                 </div>
                 <button

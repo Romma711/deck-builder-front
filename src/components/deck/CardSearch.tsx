@@ -24,10 +24,14 @@ type Action = 'add' | 'leader' | 'partner';
 
 interface Props {
   game: string;
-  /** Muestra la acción "Líder" en cada resultado */
-  allowLeader: boolean;
-  /** Muestra la acción "Partner" (cuando ya hay líder) */
-  allowPartner: boolean;
+  /** Si la impresión puede ir en el slot de líder (muestra la acción) */
+  canLead: (card: CatalogPrint) => boolean;
+  /** Si la impresión puede ir en el slot de partner (muestra la acción) */
+  canPartner: (card: CatalogPrint) => boolean;
+  /** Nombre de la acción de líder: "Líder" o "Commander" */
+  leaderLabel?: string;
+  /** Aviso por carta (p. ej. fuera de la identidad de color del comandante) */
+  warningFor?: (card: CatalogPrint) => string | undefined;
   onAdd: (card: CardInput) => void;
   onSetLeader: (card: CardInput) => void;
   onSetPartner: (card: CardInput) => void;
@@ -69,7 +73,16 @@ function printLabel(print: CatalogPrint): string {
  * Si el catálogo propio no tiene la carta, el backend consulta al proveedor
  * del juego; esas impresiones se importan al catálogo al agregarlas.
  */
-export function CardSearch({ game, allowLeader, allowPartner, onAdd, onSetLeader, onSetPartner }: Props) {
+export function CardSearch({
+  game,
+  canLead,
+  canPartner,
+  leaderLabel = 'Líder',
+  warningFor,
+  onAdd,
+  onSetLeader,
+  onSetPartner,
+}: Props) {
   const inputId = useId();
   const resultsId = useId();
   const [query, setQuery] = useState('');
@@ -143,18 +156,18 @@ export function CardSearch({ game, allowLeader, allowPartner, onAdd, onSetLeader
     const loading = busy === printKey(print);
     return (
       <div className="flex shrink-0 gap-1">
-        {allowLeader && (
+        {canLead(print) && (
           <Button
             variant="ghost"
             className="px-2 py-1"
             disabled={busy !== null}
-            aria-label={`Elegir ${name} (${print.serial_set}) como líder`}
+            aria-label={`Elegir ${name} (${print.serial_set}) como ${leaderLabel.toLowerCase()}`}
             onClick={() => void apply('leader', print)}
           >
-            Líder
+            {leaderLabel}
           </Button>
         )}
-        {allowPartner && (
+        {canPartner(print) && (
           <Button
             variant="ghost"
             className="px-2 py-1"
@@ -230,6 +243,7 @@ export function CardSearch({ game, allowLeader, allowPartner, onAdd, onSetLeader
           <ul className="flex max-h-[32rem] flex-col divide-y divide-slate-800 overflow-y-auto rounded-xl border border-slate-800 bg-slate-900">
             {groups.map((group) => {
               const latest = group.prints[0];
+              const warning = warningFor?.(latest);
               const isOpen = expanded === group.name;
               const listId = `${resultsId}-${group.name}`;
               return (
@@ -239,6 +253,7 @@ export function CardSearch({ game, allowLeader, allowPartner, onAdd, onSetLeader
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-medium text-slate-100">{group.name}</p>
                       <p className="truncate text-xs text-slate-400">{cardTypeLine(latest)}</p>
+                      {warning && <p className="text-xs text-amber-300">{warning}</p>}
                       {group.prints.length > 1 ? (
                         <button
                           type="button"

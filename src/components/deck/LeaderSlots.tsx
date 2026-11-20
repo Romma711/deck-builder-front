@@ -4,6 +4,10 @@ import { CardThumb, cardTypeLine } from './CardThumb';
 interface Props {
   leader?: CardInput;
   partner?: CardInput;
+  /** Commander/Brawl: los slots se llaman "Comandante" */
+  commander?: boolean;
+  /** Muestra el slot de partner (el comandante admite uno, o ya hay uno) */
+  showPartner: boolean;
   /** Errores de validación (en vivo o del backend) */
   leaderError?: string;
   partnerError?: string;
@@ -13,32 +17,42 @@ interface Props {
 
 /**
  * Slots de líder y partner (formatos con `requires_leader`).
- * Se eligen desde el buscador con las acciones "Líder" y "Partner"; el
- * partner es opcional y solo aparece una vez elegido el líder.
+ * Se eligen desde el buscador con las acciones "Líder"/"Commander" y
+ * "Partner"; el partner es opcional y solo aparece si el líder lo admite.
  */
 export function LeaderSlots({
   leader,
   partner,
+  commander = false,
+  showPartner,
   leaderError,
   partnerError,
   onClearLeader,
   onClearPartner,
 }: Props) {
   return (
-    <section aria-label="Líder" className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+    <section aria-label={commander ? 'Comandante' : 'Líder'} className="grid grid-cols-1 gap-2 sm:grid-cols-2">
       <Slot
-        title="Líder"
+        title={commander ? 'Comandante' : 'Líder'}
         card={leader}
         error={leaderError}
-        emptyText="Elegí un líder desde el buscador con «Líder»."
+        emptyText={
+          commander
+            ? 'Elegí tu comandante desde el buscador con «Commander». Solo aparece en las cartas que pueden serlo.'
+            : 'Elegí un líder desde el buscador con «Líder».'
+        }
         onClear={onClearLeader}
       />
-      {leader && (
+      {leader && showPartner && (
         <Slot
-          title="Partner (opcional)"
+          title={commander ? 'Segundo comandante (opcional)' : 'Partner (opcional)'}
           card={partner}
           error={partnerError}
-          emptyText="Si el formato lo permite, elegilo desde el buscador con «Partner»."
+          emptyText={
+            commander
+              ? `Elegilo desde el buscador con «Partner»: solo aparece en las cartas compatibles con ${leader.name}.`
+              : 'Si el formato lo permite, elegilo desde el buscador con «Partner».'
+          }
           onClear={onClearPartner}
         />
       )}
@@ -68,7 +82,7 @@ function Slot({ title, card, error, emptyText, onClear }: SlotProps) {
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-medium text-slate-100">{card.name}</p>
             <p className="truncate text-xs text-slate-400">
-              {[card.serial_set, cardTypeLine(card)].filter(Boolean).join(' · ')}
+              {[card.serial_set, card.variant, cardTypeLine(card)].filter(Boolean).join(' · ')}
             </p>
           </div>
           <button

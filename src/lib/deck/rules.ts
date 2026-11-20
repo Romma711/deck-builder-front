@@ -5,12 +5,15 @@
  * avisar antes de guardar:
  * - tamaño y líder: vienen de `/games` (datos del formato);
  * - copias por carta: espejo de `ValidateDeck` de cada GameSpec del back
- *   (internal/app/gamespec).
+ *   (internal/app/gamespec);
+ * - Commander y Brawl: comandante elegible, partner, identidad de color y
+ *   comandante repetido (ver `commander.ts`).
  *
  * Para sumar o ajustar un juego, se toca SOLO `GAME_RULES`.
  */
 
 import type { CardInput, Format } from '../../types/api';
+import { commanderIssues, deckLimit, isBasicLand, isCommanderFormat } from './commander';
 import type { DeckDraft } from './draft';
 
 // ---------------------------------------------------------------------------
@@ -26,6 +29,8 @@ export interface GameRules {
   copyGroup?: (card: CardInput) => string;
   /** Cartas exentas de los límites de copias (p. ej. tierras básicas) */
   isCopyLimitExempt?: (card: CardInput) => boolean;
+  /** Límite propio de la carta por su texto (-1 = sin límite), p. ej. Relentless Rats */
+  ownCopyLimit?: (card: CardInput) => number | undefined;
   /** Validación del líder (además de que exista) */
   leaderRule?: { isValid: (card: CardInput) => boolean; message: string };
   /** Si el líder/partner cuenta para el tamaño del mazo */
@@ -37,14 +42,13 @@ function attribute(card: CardInput, key: string): string | undefined {
   return typeof value === 'string' ? value : undefined;
 }
 
-/** Básicas exentas del límite en el GameSpec MTG (por nombre exacto). */
-const MTG_BASIC_LANDS = new Set(['Plains', 'Island', 'Swamp', 'Mountain', 'Forest', 'Wastes']);
-
 export const GAME_RULES: Record<string, GameRules> = {
   mtg: {
     maxCopies: 4,
     maxCopiesByFormat: { commander: 1, brawl: 1 },
-    isCopyLimitExempt: (card) => MTG_BASIC_LANDS.has(card.name.trim()),
+    // Básicas (también las nevadas) exentas del límite.
+    isCopyLimitExempt: isBasicLand,
+    ownCopyLimit: deckLimit,
     // En Commander el comandante es parte de las 100 cartas.
     leaderCountsTowardSize: true,
   },
@@ -103,6 +107,8 @@ export interface DeckValidation {
   /** Tamaño exigido por el formato (exacto si min === max) */
   required: SizeRequirement;
   maxCopies?: number;
+  /** Identidad de color de los comandantes (Commander/Brawl), si se valida */
+  commanderIdentity?: string[];
 }
 
 /** Rango de tamaño del formato: min/max si existen, si no deck_size exacto. */
@@ -153,6 +159,24 @@ export function validateDeck(draft: DeckDraft, format: Format | undefined): Deck
     issues.push({ target: 'leader', message: rules.leaderRule.message });
   }
 
+  // --- Commander / Brawl ----------------------------------------------------
+  let commanderIdentity: string[] | undefined;
+  if (isCommanderFormat(draft.game, draft.format)) {
+    const commander = commanderIssues({
+      format: draft.format,
+      leader: draft.leader,
+      partner: draft.partner,
+      cards: draft.entries,
+    });
+    commanderIdentity = commander.identity;
+    if (commander.leader) issues.push({ target: 'leader', message: commander.leader });
+    if (commander.partner) issues.push({ target: 'partner', message: commander.partner });
+    for (const entry of draft.entries) {
+      const message = commander.cards.get(entry.card.name.trim());
+      if (message) issues.push({ target: { cardKey: entry.key }, message });
+    }
+  }
+
   // --- Tamaño ---------------------------------------------------------------
   const mainCount = draft.entries.reduce((total, entry) => total + entry.quantity, 0);
   const leaderCount = rules.leaderCountsTowardSize ? (draft.leader ? 1 : 0) + (draft.partner ? 1 : 0) : 0;
@@ -175,19 +199,25 @@ export function validateDeck(draft: DeckDraft, format: Format | undefined): Deck
 
   // --- Copias por carta (espejo del GameSpec) ------------------------------
   if (maxCopies !== undefined) {
-    const groups = new Map<string, { total: number; keys: string[]; exempt: boolean }>();
+    const groups = new Map<string, { total: number; keys: string[]; exempt: boolean; limit?: number }>();
     for (const entry of draft.entries) {
       const id = rules.copyGroup?.(entry.card) ?? entry.card.name.trim().toLowerCase();
       const group = groups.get(id) ?? { total: 0, keys: [], exempt: false };
       group.total += entry.quantity;
       group.keys.push(entry.key);
       group.exempt ||= rules.isCopyLimitExempt?.(entry.card) ?? false;
+      group.limit ??= rules.ownCopyLimit?.(entry.card);
       groups.set(id, group);
     }
     for (const group of groups.values()) {
-      if (group.exempt || group.total <= maxCopies) continue;
+      if (group.exempt || group.limit === -1) continue;
+      const limit = group.limit ?? maxCopies;
+      if (group.total <= limit) continue;
       const note = group.keys.length > 1 ? ' (sumando todas sus ediciones)' : '';
-      const message = `Máximo ${copies(maxCopies)} por carta en este formato${note}`;
+      const message =
+        group.limit !== undefined
+          ? `Esta carta admite hasta ${copies(limit)}${note}`
+          : `Máximo ${copies(maxCopies)} por carta en este formato${note}`;
       for (const cardKey of group.keys) issues.push({ target: { cardKey }, message });
     }
   }
@@ -198,6 +228,7 @@ export function validateDeck(draft: DeckDraft, format: Format | undefined): Deck
     size,
     required,
     maxCopies,
+    commanderIdentity,
   };
 }
 

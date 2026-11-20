@@ -70,6 +70,16 @@ export function describeReason(reason: string): string {
   if (value.startsWith('required_for_')) return 'Obligatorio en este formato';
 
   switch (value) {
+    case 'not_commander_eligible':
+      return 'Esta carta no puede ser comandante en este formato';
+    case 'invalid_pair':
+      return 'Estas dos cartas no pueden ser comandantes juntas';
+    case 'outside_color_identity':
+      return 'Está fuera de la identidad de color del comandante';
+    case 'is_commander':
+      return 'Ya es tu comandante: no puede estar también en el mazo';
+    case 'brawl_one_basic_type':
+      return 'Con un comandante incoloro, Brawl admite básicas de un solo tipo';
     case 'required':
       return 'Es obligatorio';
     case 'min':

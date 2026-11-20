@@ -1576,6 +1576,8 @@ export interface components {
         CardInput: {
             name: string;
             serial_set: string;
+            /** @description Arte alternativo/paralelo con el mismo número; ausente = impresión normal */
+            variant?: string;
             /** Format: uri */
             image: string;
             /** @description Validado por el GameSpec del juego del mazo */

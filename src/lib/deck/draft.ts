@@ -43,9 +43,11 @@ export type DraftAction =
   | { type: 'setLeader'; card: CardInput | undefined }
   | { type: 'setPartner'; card: CardInput | undefined };
 
-/** Identidad de una carta: edición (serial_set) + nombre, normalizados. */
-export function cardKey(card: Pick<CardInput, 'name' | 'serial_set'>): string {
-  return `${card.serial_set.trim().toLowerCase()}::${card.name.trim().toLowerCase()}`;
+/** Identidad de una carta: edición (serial_set) + nombre + variante, normalizados. */
+export function cardKey(card: Pick<CardInput, 'name' | 'serial_set' | 'variant'>): string {
+  const base = `${card.serial_set.trim().toLowerCase()}::${card.name.trim().toLowerCase()}`;
+  const variant = card.variant?.trim().toLowerCase();
+  return variant ? `${base}::${variant}` : base;
 }
 
 export function clampQuantity(quantity: number): number {

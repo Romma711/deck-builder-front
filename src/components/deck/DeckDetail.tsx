@@ -258,7 +258,7 @@ export function DeckDetail({ deckId, initialDeck }: Props) {
               <div className="min-w-0">
                 <p className="truncate text-sm text-slate-100">{entry.card.name}</p>
                 <p className="truncate text-xs text-slate-400">
-                  {[entry.card.serial_set, cardTypeLine(entry.card)].filter(Boolean).join(' · ')}
+                  {[entry.card.serial_set, entry.card.variant, cardTypeLine(entry.card)].filter(Boolean).join(' · ')}
                 </p>
               </div>
             </li>
