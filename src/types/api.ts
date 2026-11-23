@@ -154,7 +154,7 @@ export interface CardInput {
   name: string; // 1-100
   serial_set: string; // 1-50
   variant?: string; // 0-50, arte alternativo con el mismo número
-  image: string; // uri
+  image?: string; // uri; vacía o ausente si el proveedor no tiene imagen
   attributes: Record<string, unknown>;
 }
 

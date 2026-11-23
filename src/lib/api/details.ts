@@ -27,7 +27,7 @@ const ATTRIBUTE_LABELS: Record<string, string> = {
   image: 'imagen',
   quantity: 'cantidad',
   hp: 'PS',
-  energy_type: 'tipo de energía',
+  types: 'tipos',
   life: 'vida',
   power: 'poder',
   atk: 'ATK',
@@ -70,6 +70,20 @@ export function describeReason(reason: string): string {
   if (value.startsWith('required_for_')) return 'Obligatorio en este formato';
 
   switch (value) {
+    case 'not_legal_in_format':
+      return 'No es legal en este formato';
+    case 'banned_in_format':
+      return 'Está prohibida en este formato';
+    case 'v_union_mixed_groups':
+      return 'Las piezas V-UNION tienen que ser de un mismo grupo de 4';
+    case 'max_one_ace_spec':
+      return 'Solo puede haber 1 carta ACE SPEC en el mazo';
+    case 'max_one_radiant':
+      return 'Solo puede haber 1 Pokémon Radiante en el mazo';
+    case 'requires_basic_pokemon':
+      return 'El mazo necesita al menos un Pokémon Básico';
+    case 'gt=0':
+      return 'Debe ser mayor que 0';
     case 'not_commander_eligible':
       return 'Esta carta no puede ser comandante en este formato';
     case 'invalid_pair':

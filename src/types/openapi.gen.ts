@@ -1578,8 +1578,11 @@ export interface components {
             serial_set: string;
             /** @description Arte alternativo/paralelo con el mismo número; ausente = impresión normal */
             variant?: string;
-            /** Format: uri */
-            image: string;
+            /**
+             * Format: uri
+             * @description Vacía o ausente si el proveedor no tiene imagen de la carta
+             */
+            image?: string;
             /** @description Validado por el GameSpec del juego del mazo */
             attributes: {
                 [key: string]: unknown;

@@ -11,6 +11,7 @@ import {
   describeIdentity,
   isCommanderFormat,
 } from '../../lib/deck/commander';
+import { legalityIssue } from '../../lib/deck/pokemon';
 import { DESCRIPTION_MAX, NAME_MAX, validateDeck } from '../../lib/deck/rules';
 import { emptyServerErrors, mapDeckServerErrors, type DeckServerErrors } from '../../lib/deck/serverErrors';
 import { describeError, type ErrorDescription } from '../../lib/forms/errors';
@@ -134,6 +135,7 @@ function DeckEditorContent({ deckId }: Props) {
   const canPartner = (card: CatalogPrint) =>
     requiresLeader && leader !== undefined && (!commanderFormat || canPair(leader, card));
   const warningFor = (card: CatalogPrint) => {
+    if (draft.game === 'pokemon') return legalityIssue(card, draft.format);
     if (!identity) return undefined;
     const outside = colorIdentity(card).some((color) => !identity.includes(color));
     return outside ? `Fuera de la identidad de tu comandante (${describeIdentity(identity)})` : undefined;

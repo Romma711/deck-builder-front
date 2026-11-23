@@ -15,6 +15,7 @@
 import type { CardInput, Format } from '../../types/api';
 import { commanderIssues, deckLimit, isBasicLand, isCommanderFormat } from './commander';
 import type { DeckDraft } from './draft';
+import { isBasicEnergy, isPrismStar, pokemonCopyName, pokemonIssues } from './pokemon';
 
 // ---------------------------------------------------------------------------
 // Configuración por juego (claves = códigos de juego del backend)
@@ -54,7 +55,11 @@ export const GAME_RULES: Record<string, GameRules> = {
   },
   pokemon: {
     maxCopies: 4,
-    isCopyLimitExempt: (card) => attribute(card, 'kind') === 'energy',
+    // "Professor's Research (Professor Oak)" cuenta como "Professor's Research".
+    copyGroup: (card) => pokemonCopyName(card.name).toLowerCase(),
+    // Solo la energía básica es ilimitada; las especiales tienen el límite de 4.
+    isCopyLimitExempt: isBasicEnergy,
+    ownCopyLimit: (card) => (isPrismStar(card) ? 1 : undefined),
   },
   yugioh: { maxCopies: 3 },
   onepiece: {
@@ -173,6 +178,16 @@ export function validateDeck(draft: DeckDraft, format: Format | undefined): Deck
     if (commander.partner) issues.push({ target: 'partner', message: commander.partner });
     for (const entry of draft.entries) {
       const message = commander.cards.get(entry.card.name.trim());
+      if (message) issues.push({ target: { cardKey: entry.key }, message });
+    }
+  }
+
+  // --- Pokémon: legalidad del formato, ACE SPEC, Radiante, Pokémon Básico ----
+  if (draft.game === 'pokemon') {
+    const pokemon = pokemonIssues(draft.format, draft.entries);
+    for (const message of pokemon.deck) issues.push({ target: 'cards', message });
+    for (const entry of draft.entries) {
+      const message = pokemon.cards.get(entry.card.name.trim());
       if (message) issues.push({ target: { cardKey: entry.key }, message });
     }
   }
