@@ -107,6 +107,7 @@ export function cardToInput(card: Card): CardInput {
   return {
     name: card.name,
     serial_set: card.serial_set ?? card.name,
+    ...(card.variant ? { variant: card.variant } : {}),
     image: card.image ?? '',
     attributes: card.attributes ?? {},
   };
