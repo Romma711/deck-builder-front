@@ -55,6 +55,18 @@ export function describeReason(reason: string): string {
     return min === max ? `El formato exige ${min} cartas` : `El formato admite entre ${min} y ${max} cartas`;
   }
 
+  match = /^leader_max_cost=(\d+)$/.exec(value);
+  if (match) return `Tu líder no admite cartas de costo ${match[1]} o más`;
+
+  match = /^leader_max_event_cost=(\d+)$/.exec(value);
+  if (match) return `Tu líder no admite eventos de costo ${match[1]} o más`;
+
+  match = /^leader_only_type=(.+)$/.exec(value);
+  if (match) return `Tu líder solo admite cartas de tipo "${match[1]}"`;
+
+  match = /^banned_pair=(.+)$/.exec(value);
+  if (match) return `No puede estar en el mismo mazo que ${match[1]} (par prohibido)`;
+
   match = /^range=\[([\d.]+),([\d.]+)\]$/.exec(value);
   if (match) return `Debe estar entre ${match[1]} y ${match[2]}`;
 
@@ -70,6 +82,18 @@ export function describeReason(reason: string): string {
   if (value.startsWith('required_for_')) return 'Obligatorio en este formato';
 
   switch (value) {
+    case 'not_allowed_in_format':
+      return 'Este formato no usa líder';
+    case 'not_allowed_in_game':
+      return 'Este juego no tiene segundo líder';
+    case 'not_a_leader':
+      return 'El líder tiene que ser una carta de tipo Leader';
+    case 'leader_not_allowed_in_deck':
+      return 'Un Leader va solo en el slot de líder, no en el mazo';
+    case 'color_not_in_leader':
+      return 'Su color no está en el líder';
+    case 'banned':
+      return 'Está prohibida en torneos oficiales';
     case 'not_legal_in_format':
       return 'No es legal en este formato';
     case 'banned_in_format':

@@ -28,6 +28,8 @@ interface Props {
   canLead: (card: CatalogPrint) => boolean;
   /** Si la impresión puede ir en el slot de partner (muestra la acción) */
   canPartner: (card: CatalogPrint) => boolean;
+  /** Si la impresión puede ir en el mazo (por defecto, todas) */
+  canAdd?: (card: CatalogPrint) => boolean;
   /** Nombre de la acción de líder: "Líder" o "Commander" */
   leaderLabel?: string;
   /** Aviso por carta (p. ej. fuera de la identidad de color del comandante) */
@@ -53,12 +55,13 @@ function attr(print: CatalogPrint, key: string): string | undefined {
   return typeof value === 'string' && value ? value : undefined;
 }
 
-/** "Secret Lair Countdown · SLC-114 · Rara · 2026" */
+/** "Secret Lair Countdown · SLC-114 · Rara · 2026" (y la variante: "Parallel") */
 function printLabel(print: CatalogPrint): string {
   const rarity = attr(print, 'rarity');
   return [
     attr(print, 'set_name'),
     print.serial_set,
+    print.variant,
     rarity ? (RARITY_LABELS[rarity] ?? rarity) : undefined,
     attr(print, 'released_at')?.slice(0, 4),
   ]
@@ -77,6 +80,7 @@ export function CardSearch({
   game,
   canLead,
   canPartner,
+  canAdd = () => true,
   leaderLabel = 'Líder',
   warningFor,
   onAdd,
@@ -150,10 +154,15 @@ export function CardSearch({
 
   const groups = search.status === 'ready' ? search.groups : [];
   // Enter solo actúa sobre resultados de la consulta ACTUAL (no de una búsqueda vieja aún en pantalla).
-  const enterTarget = search.status === 'ready' && search.query === trimmed ? groups[0]?.prints[0] : undefined;
+  const enterTarget =
+    search.status === 'ready' && search.query === trimmed
+      ? groups.flatMap((group) => group.prints).find((print) => canAdd(print))
+      : undefined;
 
   function renderActions(print: CatalogPrint, name: string) {
     const loading = busy === printKey(print);
+    // Identifica la impresión exacta para lectores de pantalla (número y arte).
+    const which = `${name} (${print.serial_set}${print.variant ? `, ${print.variant}` : ''})`;
     return (
       <div className="flex shrink-0 gap-1">
         {canLead(print) && (
@@ -161,7 +170,7 @@ export function CardSearch({
             variant="ghost"
             className="px-2 py-1"
             disabled={busy !== null}
-            aria-label={`Elegir ${name} (${print.serial_set}) como ${leaderLabel.toLowerCase()}`}
+            aria-label={`Elegir ${which} como ${leaderLabel.toLowerCase()}`}
             onClick={() => void apply('leader', print)}
           >
             {leaderLabel}
@@ -172,22 +181,24 @@ export function CardSearch({
             variant="ghost"
             className="px-2 py-1"
             disabled={busy !== null}
-            aria-label={`Elegir ${name} (${print.serial_set}) como partner`}
+            aria-label={`Elegir ${which} como partner`}
             onClick={() => void apply('partner', print)}
           >
             Partner
           </Button>
         )}
-        <Button
-          variant="secondary"
-          className="px-2 py-1"
-          loading={loading}
-          disabled={busy !== null && !loading}
-          aria-label={`Agregar ${name} (${print.serial_set}) al mazo`}
-          onClick={() => void apply('add', print)}
-        >
-          + Agregar
-        </Button>
+        {canAdd(print) && (
+          <Button
+            variant="secondary"
+            className="px-2 py-1"
+            loading={loading}
+            disabled={busy !== null && !loading}
+            aria-label={`Agregar ${which} al mazo`}
+            onClick={() => void apply('add', print)}
+          >
+            + Agregar
+          </Button>
+        )}
       </div>
     );
   }

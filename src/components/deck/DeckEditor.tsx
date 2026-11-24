@@ -11,6 +11,7 @@ import {
   describeIdentity,
   isCommanderFormat,
 } from '../../lib/deck/commander';
+import { cardIssue, isLeader } from '../../lib/deck/onepiece';
 import { legalityIssue } from '../../lib/deck/pokemon';
 import { DESCRIPTION_MAX, NAME_MAX, validateDeck } from '../../lib/deck/rules';
 import { emptyServerErrors, mapDeckServerErrors, type DeckServerErrors } from '../../lib/deck/serverErrors';
@@ -131,17 +132,23 @@ function DeckEditorContent({ deckId }: Props) {
   const commanderFormat = isCommanderFormat(draft.game, draft.format);
   const leader = draft.leader;
   const identity = validation.commanderIdentity;
-  const canLead = (card: CatalogPrint) => requiresLeader && (!commanderFormat || canBeCommander(card, draft.format));
-  const canPartner = (card: CatalogPrint) =>
-    requiresLeader && leader !== undefined && (!commanderFormat || canPair(leader, card));
+  const canLead = (card: CatalogPrint) =>
+    requiresLeader &&
+    (draft.game === 'onepiece' ? isLeader(card) : !commanderFormat || canBeCommander(card, draft.format));
+  // En One Piece un Leader solo va en el slot de líder (CR 5-1-2-1).
+  const canAdd = (card: CatalogPrint) => draft.game !== 'onepiece' || !isLeader(card);
+  const canPartner = (card: CatalogPrint) => commanderFormat && leader !== undefined && canPair(leader, card);
   const warningFor = (card: CatalogPrint) => {
     if (draft.game === 'pokemon') return legalityIssue(card, draft.format);
+    if (draft.game === 'onepiece') return isLeader(card) ? undefined : cardIssue(card, leader, draft.format);
     if (!identity) return undefined;
     const outside = colorIdentity(card).some((color) => !identity.includes(color));
     return outside ? `Fuera de la identidad de tu comandante (${describeIdentity(identity)})` : undefined;
   };
-  // El slot de partner aparece si el comandante admite uno (o ya hay uno cargado).
-  const showPartner = leader !== undefined && (!commanderFormat || allowsPartner(leader) || draft.partner !== undefined);
+  // El slot de partner solo existe en Commander/Brawl, y aparece si el
+  // comandante admite uno (o ya hay uno cargado). One Piece no tiene partner.
+  const showPartner =
+    leader !== undefined && commanderFormat && (allowsPartner(leader) || draft.partner !== undefined);
 
   // Aviso del navegador al salir con cambios sin guardar.
   useEffect(() => {
@@ -330,6 +337,7 @@ function DeckEditorContent({ deckId }: Props) {
           game={draft.game}
           canLead={canLead}
           canPartner={canPartner}
+          canAdd={canAdd}
           leaderLabel={commanderFormat ? 'Commander' : 'Líder'}
           warningFor={warningFor}
           onAdd={(card) => dispatch({ type: 'addCard', card })}

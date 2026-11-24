@@ -15,6 +15,7 @@
 import type { CardInput, Format } from '../../types/api';
 import { commanderIssues, deckLimit, isBasicLand, isCommanderFormat } from './commander';
 import type { DeckDraft } from './draft';
+import { onePieceIssues } from './onepiece';
 import { isBasicEnergy, isPrismStar, pokemonCopyName, pokemonIssues } from './pokemon';
 
 // ---------------------------------------------------------------------------
@@ -64,8 +65,11 @@ export const GAME_RULES: Record<string, GameRules> = {
   yugioh: { maxCopies: 3 },
   onepiece: {
     maxCopies: 4,
-    // Se cuenta por número de carta: hay cartas distintas con el mismo nombre.
+    // Se cuenta por número de carta: hay cartas distintas con el mismo nombre,
+    // y la paralela de una carta comparte su número.
     copyGroup: (card) => card.serial_set.trim().toLowerCase(),
+    // Pacifista y otras: "you may have any number of this card in your deck".
+    ownCopyLimit: deckLimit,
     leaderRule: {
       isValid: (card) => attribute(card, 'card_type') === 'Leader',
       message: 'El líder debe ser una carta de tipo Leader',
@@ -158,7 +162,9 @@ export function validateDeck(draft: DeckDraft, format: Format | undefined): Deck
   }
 
   // --- Líder ----------------------------------------------------------------
-  if (format?.requires_leader && !draft.leader) {
+  if (format && !format.requires_leader && (draft.leader || draft.partner)) {
+    issues.push({ target: 'leader', message: 'Este formato no usa líder: quitalo antes de guardar' });
+  } else if (format?.requires_leader && !draft.leader) {
     issues.push({ target: 'leader', message: 'Este formato requiere un líder' });
   } else if (format?.requires_leader && draft.leader && rules.leaderRule && !rules.leaderRule.isValid(draft.leader)) {
     issues.push({ target: 'leader', message: rules.leaderRule.message });
@@ -188,6 +194,16 @@ export function validateDeck(draft: DeckDraft, format: Format | undefined): Deck
     for (const message of pokemon.deck) issues.push({ target: 'cards', message });
     for (const entry of draft.entries) {
       const message = pokemon.cards.get(entry.card.name.trim());
+      if (message) issues.push({ target: { cardKey: entry.key }, message });
+    }
+  }
+
+  // --- One Piece: color y reglas del líder, Leaders en el mazo, prohibidas --
+  if (draft.game === 'onepiece') {
+    const onePiece = onePieceIssues(draft.format, draft.leader, draft.entries);
+    if (onePiece.leader) issues.push({ target: 'leader', message: onePiece.leader });
+    for (const entry of draft.entries) {
+      const message = onePiece.cards.get(entry.card.serial_set.trim());
       if (message) issues.push({ target: { cardKey: entry.key }, message });
     }
   }
