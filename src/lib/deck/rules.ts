@@ -17,6 +17,7 @@ import { commanderIssues, deckLimit, isBasicLand, isCommanderFormat } from './co
 import type { DeckDraft } from './draft';
 import { onePieceIssues } from './onepiece';
 import { isBasicEnergy, isPrismStar, pokemonCopyName, pokemonIssues } from './pokemon';
+import { banlistLimit, yugiohIssues } from './yugioh';
 
 // ---------------------------------------------------------------------------
 // Configuración por juego (claves = códigos de juego del backend)
@@ -62,6 +63,7 @@ export const GAME_RULES: Record<string, GameRules> = {
     isCopyLimitExempt: isBasicEnergy,
     ownCopyLimit: (card) => (isPrismStar(card) ? 1 : undefined),
   },
+  // Las copias se cuentan por nombre sumando Main, Extra y Side.
   yugioh: { maxCopies: 3 },
   onepiece: {
     maxCopies: 4,
@@ -208,13 +210,25 @@ export function validateDeck(draft: DeckDraft, format: Format | undefined): Deck
     }
   }
 
-  // --- Tamaño ---------------------------------------------------------------
-  const mainCount = draft.entries.reduce((total, entry) => total + entry.quantity, 0);
+  // --- Yu-Gi-Oh!: partes del mazo, tamaños de Extra/Side, prohibidas -------
+  if (draft.game === 'yugioh') {
+    const yugioh = yugiohIssues(draft.format, draft.entries);
+    for (const message of yugioh.zones) issues.push({ target: 'cards', message });
+    for (const entry of draft.entries) {
+      const message = yugioh.entries.get(entry.key);
+      if (message) issues.push({ target: { cardKey: entry.key }, message });
+    }
+  }
+
+  // --- Tamaño (solo el mazo principal: Extra y Side no cuentan) ------------
+  const mainCount = draft.entries
+    .filter((entry) => entry.zone === 'main')
+    .reduce((total, entry) => total + entry.quantity, 0);
   const leaderCount = rules.leaderCountsTowardSize ? (draft.leader ? 1 : 0) + (draft.partner ? 1 : 0) : 0;
   const size = mainCount + leaderCount;
   const required = sizeRequirement(format);
 
-  if (draft.entries.length === 0) {
+  if (draft.entries.every((entry) => entry.zone !== 'main')) {
     issues.push({ target: 'cards', message: 'Agregá al menos una carta' });
   } else if (required.min !== undefined && size < required.min) {
     issues.push({
@@ -237,7 +251,9 @@ export function validateDeck(draft: DeckDraft, format: Format | undefined): Deck
       group.total += entry.quantity;
       group.keys.push(entry.key);
       group.exempt ||= rules.isCopyLimitExempt?.(entry.card) ?? false;
-      group.limit ??= rules.ownCopyLimit?.(entry.card);
+      group.limit ??=
+        rules.ownCopyLimit?.(entry.card) ??
+        (draft.game === 'yugioh' ? banlistLimit(entry.card, draft.format) : undefined);
       groups.set(id, group);
     }
     for (const group of groups.values()) {

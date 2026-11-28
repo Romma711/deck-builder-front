@@ -158,14 +158,19 @@ export interface CardInput {
   attributes: Record<string, unknown>;
 }
 
+/** Parte del mazo: Yu-Gi-Oh! usa Extra y Side; el resto de los juegos, solo main. */
+export type DeckZone = 'main' | 'extra' | 'side';
+
 export interface CardEntryInput {
   card: CardInput;
   quantity: number; // 1-99
+  zone?: DeckZone; // por defecto main
 }
 
 export interface CardEntry {
   card: Card;
   quantity: number;
+  zone?: DeckZone;
 }
 
 // ---------------------------------------------------------------------------

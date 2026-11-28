@@ -1591,7 +1591,14 @@ export interface components {
         CardEntryInput: {
             card: components["schemas"]["CardInput"];
             quantity: number;
+            zone?: components["schemas"]["DeckZone"];
         };
+        /**
+         * @description Parte del mazo. Solo Yu-Gi-Oh! usa extra (Extra Deck) y side (Side Deck); el tamaño del formato cuenta solo main
+         * @default main
+         * @enum {string}
+         */
+        DeckZone: "main" | "extra" | "side";
         DeckInput: {
             name: string;
             description?: string;
@@ -1615,6 +1622,7 @@ export interface components {
         CardEntry: {
             card?: components["schemas"]["Card"];
             quantity?: number;
+            zone?: components["schemas"]["DeckZone"];
         };
         Deck: {
             /** Format: uuid */

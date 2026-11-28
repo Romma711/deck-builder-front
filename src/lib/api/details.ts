@@ -27,6 +27,9 @@ const ATTRIBUTE_LABELS: Record<string, string> = {
   image: 'imagen',
   quantity: 'cantidad',
   hp: 'PS',
+  extra_deck: 'Extra Deck',
+  side_deck: 'Side Deck',
+  zone: 'parte del mazo',
   types: 'tipos',
   life: 'vida',
   power: 'poder',
@@ -55,6 +58,9 @@ export function describeReason(reason: string): string {
     return min === max ? `El formato exige ${min} cartas` : `El formato admite entre ${min} y ${max} cartas`;
   }
 
+  match = /^max=(\d+)_cards$/.exec(value);
+  if (match) return `Admite hasta ${match[1]} cartas`;
+
   match = /^leader_max_cost=(\d+)$/.exec(value);
   if (match) return `Tu líder no admite cartas de costo ${match[1]} o más`;
 
@@ -82,6 +88,12 @@ export function describeReason(reason: string): string {
   if (value.startsWith('required_for_')) return 'Obligatorio en este formato';
 
   switch (value) {
+    case 'extra_deck_monster_in_main':
+      return 'Es un monstruo del Extra Deck: no va en el Main Deck';
+    case 'not_an_extra_deck_card':
+      return 'En el Extra Deck solo van monstruos Fusión, Sincronía, Xyz y Link';
+    case 'forbidden':
+      return 'Prohibida (Forbidden) en este formato';
     case 'not_allowed_in_format':
       return 'Este formato no usa líder';
     case 'not_allowed_in_game':

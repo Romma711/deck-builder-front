@@ -20,7 +20,7 @@ const RARITY_LABELS: Record<string, string> = {
   bonus: 'Bonus',
 };
 
-type Action = 'add' | 'leader' | 'partner';
+type Action = 'add' | 'side' | 'leader' | 'partner';
 
 interface Props {
   game: string;
@@ -35,6 +35,8 @@ interface Props {
   /** Aviso por carta (p. ej. fuera de la identidad de color del comandante) */
   warningFor?: (card: CatalogPrint) => string | undefined;
   onAdd: (card: CardInput) => void;
+  /** Agrega al Side Deck (solo juegos con side; muestra la acción "+ Side") */
+  onAddToSide?: (card: CardInput) => void;
   onSetLeader: (card: CardInput) => void;
   onSetPartner: (card: CardInput) => void;
 }
@@ -84,6 +86,7 @@ export function CardSearch({
   leaderLabel = 'Líder',
   warningFor,
   onAdd,
+  onAddToSide,
   onSetLeader,
   onSetPartner,
 }: Props) {
@@ -149,6 +152,7 @@ export function CardSearch({
     const input = cardToInput(card);
     if (action === 'leader') onSetLeader(input);
     else if (action === 'partner') onSetPartner(input);
+    else if (action === 'side') onAddToSide?.(input);
     else onAdd(input);
   }
 
@@ -185,6 +189,17 @@ export function CardSearch({
             onClick={() => void apply('partner', print)}
           >
             Partner
+          </Button>
+        )}
+        {onAddToSide && (
+          <Button
+            variant="ghost"
+            className="px-2 py-1"
+            disabled={busy !== null}
+            aria-label={`Agregar ${which} al Side Deck`}
+            onClick={() => void apply('side', print)}
+          >
+            + Side
           </Button>
         )}
         {canAdd(print) && (

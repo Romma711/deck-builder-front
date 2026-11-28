@@ -13,12 +13,13 @@ import {
 } from '../../lib/deck/commander';
 import { cardIssue, isLeader } from '../../lib/deck/onepiece';
 import { legalityIssue } from '../../lib/deck/pokemon';
+import { MAX_EXTRA, MAX_SIDE, ZONE_LABELS, banlistNotice, defaultZone, isExtraDeckMonster } from '../../lib/deck/yugioh';
 import { DESCRIPTION_MAX, NAME_MAX, validateDeck } from '../../lib/deck/rules';
 import { emptyServerErrors, mapDeckServerErrors, type DeckServerErrors } from '../../lib/deck/serverErrors';
 import { describeError, type ErrorDescription } from '../../lib/forms/errors';
 import { getMyOrgs } from '../../lib/org/myOrgs';
 import { getCurrentUser } from '../../lib/session/currentUser';
-import type { CatalogPrint, Organization } from '../../types/api';
+import type { CardInput, CatalogPrint, DeckZone, Organization } from '../../types/api';
 import { RequireAuth } from '../auth/RequireAuth';
 import { FormatRulesSummary, GameFormatSelector } from '../catalog/GameFormatSelector';
 import { Alert } from '../ui/Alert';
@@ -138,8 +139,23 @@ function DeckEditorContent({ deckId }: Props) {
   // En One Piece un Leader solo va en el slot de líder (CR 5-1-2-1).
   const canAdd = (card: CatalogPrint) => draft.game !== 'onepiece' || !isLeader(card);
   const canPartner = (card: CatalogPrint) => commanderFormat && leader !== undefined && canPair(leader, card);
+  // Yu-Gi-Oh!: Main, Extra y Side Deck.
+  const yugioh = draft.game === 'yugioh';
+  const addCard = (card: CardInput, zone?: DeckZone) =>
+    dispatch({ type: 'addCard', card, zone: zone ?? (yugioh ? defaultZone(card) : 'main') });
+  const deckZones = yugioh
+    ? [
+        { zone: 'main' as const, label: ZONE_LABELS.main },
+        { zone: 'extra' as const, label: ZONE_LABELS.extra, max: MAX_EXTRA },
+        { zone: 'side' as const, label: ZONE_LABELS.side, max: MAX_SIDE },
+      ]
+    : undefined;
+  const zonesFor = (entry: { card: CardInput }): DeckZone[] =>
+    isExtraDeckMonster(entry.card) ? ['extra', 'side'] : ['main', 'side'];
+
   const warningFor = (card: CatalogPrint) => {
     if (draft.game === 'pokemon') return legalityIssue(card, draft.format);
+    if (yugioh) return banlistNotice(card, draft.format);
     if (draft.game === 'onepiece') return isLeader(card) ? undefined : cardIssue(card, leader, draft.format);
     if (!identity) return undefined;
     const outside = colorIdentity(card).some((color) => !identity.includes(color));
@@ -340,7 +356,8 @@ function DeckEditorContent({ deckId }: Props) {
           canAdd={canAdd}
           leaderLabel={commanderFormat ? 'Commander' : 'Líder'}
           warningFor={warningFor}
-          onAdd={(card) => dispatch({ type: 'addCard', card })}
+          onAdd={(card) => addCard(card)}
+          onAddToSide={yugioh ? (card) => addCard(card, 'side') : undefined}
           onSetLeader={(card) => dispatch({ type: 'setLeader', card })}
           onSetPartner={(card) => dispatch({ type: 'setPartner', card })}
         />
@@ -368,6 +385,9 @@ function DeckEditorContent({ deckId }: Props) {
             />
           )}
           <DeckCardList
+            zones={deckZones}
+            zonesFor={zonesFor}
+            onMove={(key, zone) => dispatch({ type: 'moveCard', key, zone })}
             entries={draft.entries}
             validation={validation}
             serverErrors={serverErrors.cards}
