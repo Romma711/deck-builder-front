@@ -7,15 +7,17 @@
  */
 
 import { cardToInput } from '../api/decks';
-import type { CardInput, Deck, DeckInput } from '../../types/api';
+import type { CardInput, Deck, DeckInput, DeckZone } from '../../types/api';
 
 export const QUANTITY_MIN = 1;
 export const QUANTITY_MAX = 99;
 
 export interface DraftEntry {
+  /** cardKey + parte del mazo: la misma carta puede estar en el Main y en el Side */
   key: string;
   card: CardInput;
   quantity: number;
+  zone: DeckZone;
 }
 
 export interface DeckDraft {
@@ -37,7 +39,8 @@ export type DraftAction =
   | { type: 'setPrivate'; value: boolean }
   | { type: 'setOrg'; orgId: string | undefined }
   | { type: 'setGameFormat'; game: string; format: string }
-  | { type: 'addCard'; card: CardInput; quantity?: number }
+  | { type: 'addCard'; card: CardInput; quantity?: number; zone?: DeckZone }
+  | { type: 'moveCard'; key: string; zone: DeckZone }
   | { type: 'setQuantity'; key: string; quantity: number }
   | { type: 'removeCard'; key: string }
   | { type: 'setLeader'; card: CardInput | undefined }
@@ -48,6 +51,11 @@ export function cardKey(card: Pick<CardInput, 'name' | 'serial_set' | 'variant'>
   const base = `${card.serial_set.trim().toLowerCase()}::${card.name.trim().toLowerCase()}`;
   const variant = card.variant?.trim().toLowerCase();
   return variant ? `${base}::${variant}` : base;
+}
+
+/** Clave de una entrada del borrador: la carta y la parte del mazo. */
+export function entryKey(card: Pick<CardInput, 'name' | 'serial_set' | 'variant'>, zone: DeckZone = 'main'): string {
+  return zone === 'main' ? cardKey(card) : `${cardKey(card)}@${zone}`;
 }
 
 export function clampQuantity(quantity: number): number {
@@ -77,7 +85,8 @@ export function draftReducer(draft: DeckDraft, action: DraftAction): DeckDraft {
       return { ...draft, format: action.format };
     }
     case 'addCard': {
-      const key = cardKey(action.card);
+      const zone = action.zone ?? 'main';
+      const key = entryKey(action.card, zone);
       const amount = action.quantity ?? 1;
       const existing = draft.entries.find((entry) => entry.key === key);
       if (existing) {
@@ -88,7 +97,26 @@ export function draftReducer(draft: DeckDraft, action: DraftAction): DeckDraft {
           ),
         };
       }
-      return { ...draft, entries: [...draft.entries, { key, card: action.card, quantity: clampQuantity(amount) }] };
+      return {
+        ...draft,
+        entries: [...draft.entries, { key, card: action.card, quantity: clampQuantity(amount), zone }],
+      };
+    }
+    case 'moveCard': {
+      // Mover a otra parte: si la carta ya está ahí, se suman las copias.
+      const moving = draft.entries.find((entry) => entry.key === action.key);
+      if (!moving || moving.zone === action.zone) return draft;
+      const key = entryKey(moving.card, action.zone);
+      const rest = draft.entries.filter((entry) => entry.key !== action.key);
+      const target = rest.find((entry) => entry.key === key);
+      return {
+        ...draft,
+        entries: target
+          ? rest.map((entry) =>
+              entry.key === key ? { ...entry, quantity: clampQuantity(entry.quantity + moving.quantity) } : entry,
+            )
+          : [...rest, { ...moving, key, zone: action.zone }],
+      };
     }
     case 'setQuantity':
       return {
@@ -123,7 +151,8 @@ export function draftFromDeck(deck: Deck): DeckDraft {
     partner: deck.partner ? cardToInput(deck.partner) : undefined,
     entries: (deck.cards ?? []).map((entry) => {
       const card = cardToInput(entry.card);
-      return { key: cardKey(card), card, quantity: entry.quantity };
+      const zone = entry.zone ?? 'main';
+      return { key: entryKey(card, zone), card, quantity: entry.quantity, zone };
     }),
   };
 }
@@ -146,7 +175,9 @@ export function draftToInput(draft: DeckDraft, deckSize: number): DeckInput {
     private: draft.private,
     leader: draft.leader,
     partner: draft.partner,
-    cards: draft.entries.map(({ card, quantity }) => ({ card, quantity })),
+    cards: draft.entries.map(({ card, quantity, zone }) =>
+      zone === 'main' ? { card, quantity } : { card, quantity, zone },
+    ),
   };
 }
 

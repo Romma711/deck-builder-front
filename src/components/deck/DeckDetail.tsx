@@ -13,6 +13,7 @@ import { Alert } from '../ui/Alert';
 import { Button } from '../ui/Button';
 import { LocalDate } from '../ui/LocalDate';
 import { CardThumb, cardTypeLine } from './CardThumb';
+import { ZONE_LABELS } from '../../lib/deck/yugioh';
 
 const DETAIL_ERRORS = {
   NOT_FOUND: 'Este mazo no existe o es privado',
@@ -107,7 +108,23 @@ export function DeckDetail({ deckId, initialDeck }: Props) {
   const gameName = (ready && getGameByCode(deck.game)?.name) || deck.game;
   const formatName = (ready && getFormat(deck.game, deck.format)?.name) || deck.format;
   const cards = [...(deck.cards ?? [])].sort((a, b) => a.card.name.localeCompare(b.card.name));
-  const total = cards.reduce((sum, entry) => sum + entry.quantity, 0);
+  // El tamaño del mazo es el del principal (Extra y Side no cuentan).
+  const total = cards
+    .filter((entry) => (entry.zone ?? 'main') === 'main')
+    .reduce((sum, entry) => sum + entry.quantity, 0);
+  // Con Extra o Side (Yu-Gi-Oh!) se muestra cada parte aparte; si no, una sola lista.
+  const zoned = cards.some((entry) => entry.zone && entry.zone !== 'main');
+  const sections = (zoned ? (['main', 'extra', 'side'] as const) : (['main'] as const))
+    .map((zone) => {
+      const inZone = cards.filter((entry) => (entry.zone ?? 'main') === zone);
+      return {
+        zone,
+        title: zoned ? ZONE_LABELS[zone] : 'Cartas',
+        cards: inZone,
+        total: inZone.reduce((sum, entry) => sum + entry.quantity, 0),
+      };
+    })
+    .filter((section) => section.cards.length > 0);
 
   async function run(action: NonNullable<typeof busy>, task: () => Promise<void>) {
     setBusy(action);
@@ -245,26 +262,28 @@ export function DeckDetail({ deckId, initialDeck }: Props) {
         </section>
       )}
 
-      {/* Lista de cartas */}
-      <section aria-labelledby="deck-list-title" className="flex flex-col gap-3">
-        <h2 id="deck-list-title" className="text-base font-semibold text-slate-100">
-          Cartas ({total})
-        </h2>
-        <ul className="grid grid-cols-1 divide-y divide-slate-800 rounded-xl border border-slate-800 bg-slate-900 sm:grid-cols-2 sm:divide-y-0">
-          {cards.map((entry) => (
-            <li key={entry.card.id} className="flex items-center gap-3 p-2 sm:border-b sm:border-slate-800">
-              <span className="w-6 text-right text-sm font-semibold text-slate-300">{entry.quantity}</span>
-              <CardThumb card={entry.card} />
-              <div className="min-w-0">
-                <p className="truncate text-sm text-slate-100">{entry.card.name}</p>
-                <p className="truncate text-xs text-slate-400">
-                  {[entry.card.serial_set, entry.card.variant, cardTypeLine(entry.card)].filter(Boolean).join(' · ')}
-                </p>
-              </div>
-            </li>
-          ))}
-        </ul>
-      </section>
+      {/* Lista de cartas: por parte del mazo si tiene Extra o Side (Yu-Gi-Oh!) */}
+      {sections.map((section) => (
+        <section key={section.zone} aria-labelledby={`deck-list-${section.zone}`} className="flex flex-col gap-3">
+          <h2 id={`deck-list-${section.zone}`} className="text-base font-semibold text-slate-100">
+            {section.title} ({section.total})
+          </h2>
+          <ul className="grid grid-cols-1 divide-y divide-slate-800 rounded-xl border border-slate-800 bg-slate-900 sm:grid-cols-2 sm:divide-y-0">
+            {section.cards.map((entry) => (
+              <li key={`${entry.card.id}-${entry.zone ?? 'main'}`} className="flex items-center gap-3 p-2 sm:border-b sm:border-slate-800">
+                <span className="w-6 text-right text-sm font-semibold text-slate-300">{entry.quantity}</span>
+                <CardThumb card={entry.card} />
+                <div className="min-w-0">
+                  <p className="truncate text-sm text-slate-100">{entry.card.name}</p>
+                  <p className="truncate text-xs text-slate-400">
+                    {[entry.card.serial_set, entry.card.variant, cardTypeLine(entry.card)].filter(Boolean).join(' · ')}
+                  </p>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
 
       {/* Zona de peligro (solo dueño) */}
       {isOwner && (

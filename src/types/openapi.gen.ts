@@ -1578,8 +1578,11 @@ export interface components {
             serial_set: string;
             /** @description Arte alternativo/paralelo con el mismo número; ausente = impresión normal */
             variant?: string;
-            /** Format: uri */
-            image: string;
+            /**
+             * Format: uri
+             * @description Vacía o ausente si el proveedor no tiene imagen de la carta
+             */
+            image?: string;
             /** @description Validado por el GameSpec del juego del mazo */
             attributes: {
                 [key: string]: unknown;
@@ -1588,7 +1591,14 @@ export interface components {
         CardEntryInput: {
             card: components["schemas"]["CardInput"];
             quantity: number;
+            zone?: components["schemas"]["DeckZone"];
         };
+        /**
+         * @description Parte del mazo. Solo Yu-Gi-Oh! usa extra (Extra Deck) y side (Side Deck); el tamaño del formato cuenta solo main
+         * @default main
+         * @enum {string}
+         */
+        DeckZone: "main" | "extra" | "side";
         DeckInput: {
             name: string;
             description?: string;
@@ -1612,6 +1622,7 @@ export interface components {
         CardEntry: {
             card?: components["schemas"]["Card"];
             quantity?: number;
+            zone?: components["schemas"]["DeckZone"];
         };
         Deck: {
             /** Format: uuid */

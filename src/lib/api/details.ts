@@ -27,7 +27,10 @@ const ATTRIBUTE_LABELS: Record<string, string> = {
   image: 'imagen',
   quantity: 'cantidad',
   hp: 'PS',
-  energy_type: 'tipo de energía',
+  extra_deck: 'Extra Deck',
+  side_deck: 'Side Deck',
+  zone: 'parte del mazo',
+  types: 'tipos',
   life: 'vida',
   power: 'poder',
   atk: 'ATK',
@@ -55,6 +58,21 @@ export function describeReason(reason: string): string {
     return min === max ? `El formato exige ${min} cartas` : `El formato admite entre ${min} y ${max} cartas`;
   }
 
+  match = /^max=(\d+)_cards$/.exec(value);
+  if (match) return `Admite hasta ${match[1]} cartas`;
+
+  match = /^leader_max_cost=(\d+)$/.exec(value);
+  if (match) return `Tu líder no admite cartas de costo ${match[1]} o más`;
+
+  match = /^leader_max_event_cost=(\d+)$/.exec(value);
+  if (match) return `Tu líder no admite eventos de costo ${match[1]} o más`;
+
+  match = /^leader_only_type=(.+)$/.exec(value);
+  if (match) return `Tu líder solo admite cartas de tipo "${match[1]}"`;
+
+  match = /^banned_pair=(.+)$/.exec(value);
+  if (match) return `No puede estar en el mismo mazo que ${match[1]} (par prohibido)`;
+
   match = /^range=\[([\d.]+),([\d.]+)\]$/.exec(value);
   if (match) return `Debe estar entre ${match[1]} y ${match[2]}`;
 
@@ -70,6 +88,38 @@ export function describeReason(reason: string): string {
   if (value.startsWith('required_for_')) return 'Obligatorio en este formato';
 
   switch (value) {
+    case 'extra_deck_monster_in_main':
+      return 'Es un monstruo del Extra Deck: no va en el Main Deck';
+    case 'not_an_extra_deck_card':
+      return 'En el Extra Deck solo van monstruos Fusión, Sincronía, Xyz y Link';
+    case 'forbidden':
+      return 'Prohibida (Forbidden) en este formato';
+    case 'not_allowed_in_format':
+      return 'Este formato no usa líder';
+    case 'not_allowed_in_game':
+      return 'Este juego no tiene segundo líder';
+    case 'not_a_leader':
+      return 'El líder tiene que ser una carta de tipo Leader';
+    case 'leader_not_allowed_in_deck':
+      return 'Un Leader va solo en el slot de líder, no en el mazo';
+    case 'color_not_in_leader':
+      return 'Su color no está en el líder';
+    case 'banned':
+      return 'Está prohibida en torneos oficiales';
+    case 'not_legal_in_format':
+      return 'No es legal en este formato';
+    case 'banned_in_format':
+      return 'Está prohibida en este formato';
+    case 'v_union_mixed_groups':
+      return 'Las piezas V-UNION tienen que ser de un mismo grupo de 4';
+    case 'max_one_ace_spec':
+      return 'Solo puede haber 1 carta ACE SPEC en el mazo';
+    case 'max_one_radiant':
+      return 'Solo puede haber 1 Pokémon Radiante en el mazo';
+    case 'requires_basic_pokemon':
+      return 'El mazo necesita al menos un Pokémon Básico';
+    case 'gt=0':
+      return 'Debe ser mayor que 0';
     case 'not_commander_eligible':
       return 'Esta carta no puede ser comandante en este formato';
     case 'invalid_pair':

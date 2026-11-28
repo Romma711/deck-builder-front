@@ -15,6 +15,9 @@
 import type { CardInput, Format } from '../../types/api';
 import { commanderIssues, deckLimit, isBasicLand, isCommanderFormat } from './commander';
 import type { DeckDraft } from './draft';
+import { onePieceIssues } from './onepiece';
+import { isBasicEnergy, isPrismStar, pokemonCopyName, pokemonIssues } from './pokemon';
+import { banlistLimit, yugiohIssues } from './yugioh';
 
 // ---------------------------------------------------------------------------
 // Configuración por juego (claves = códigos de juego del backend)
@@ -54,13 +57,21 @@ export const GAME_RULES: Record<string, GameRules> = {
   },
   pokemon: {
     maxCopies: 4,
-    isCopyLimitExempt: (card) => attribute(card, 'kind') === 'energy',
+    // "Professor's Research (Professor Oak)" cuenta como "Professor's Research".
+    copyGroup: (card) => pokemonCopyName(card.name).toLowerCase(),
+    // Solo la energía básica es ilimitada; las especiales tienen el límite de 4.
+    isCopyLimitExempt: isBasicEnergy,
+    ownCopyLimit: (card) => (isPrismStar(card) ? 1 : undefined),
   },
+  // Las copias se cuentan por nombre sumando Main, Extra y Side.
   yugioh: { maxCopies: 3 },
   onepiece: {
     maxCopies: 4,
-    // Se cuenta por número de carta: hay cartas distintas con el mismo nombre.
+    // Se cuenta por número de carta: hay cartas distintas con el mismo nombre,
+    // y la paralela de una carta comparte su número.
     copyGroup: (card) => card.serial_set.trim().toLowerCase(),
+    // Pacifista y otras: "you may have any number of this card in your deck".
+    ownCopyLimit: deckLimit,
     leaderRule: {
       isValid: (card) => attribute(card, 'card_type') === 'Leader',
       message: 'El líder debe ser una carta de tipo Leader',
@@ -153,7 +164,9 @@ export function validateDeck(draft: DeckDraft, format: Format | undefined): Deck
   }
 
   // --- Líder ----------------------------------------------------------------
-  if (format?.requires_leader && !draft.leader) {
+  if (format && !format.requires_leader && (draft.leader || draft.partner)) {
+    issues.push({ target: 'leader', message: 'Este formato no usa líder: quitalo antes de guardar' });
+  } else if (format?.requires_leader && !draft.leader) {
     issues.push({ target: 'leader', message: 'Este formato requiere un líder' });
   } else if (format?.requires_leader && draft.leader && rules.leaderRule && !rules.leaderRule.isValid(draft.leader)) {
     issues.push({ target: 'leader', message: rules.leaderRule.message });
@@ -177,13 +190,45 @@ export function validateDeck(draft: DeckDraft, format: Format | undefined): Deck
     }
   }
 
-  // --- Tamaño ---------------------------------------------------------------
-  const mainCount = draft.entries.reduce((total, entry) => total + entry.quantity, 0);
+  // --- Pokémon: legalidad del formato, ACE SPEC, Radiante, Pokémon Básico ----
+  if (draft.game === 'pokemon') {
+    const pokemon = pokemonIssues(draft.format, draft.entries);
+    for (const message of pokemon.deck) issues.push({ target: 'cards', message });
+    for (const entry of draft.entries) {
+      const message = pokemon.cards.get(entry.card.name.trim());
+      if (message) issues.push({ target: { cardKey: entry.key }, message });
+    }
+  }
+
+  // --- One Piece: color y reglas del líder, Leaders en el mazo, prohibidas --
+  if (draft.game === 'onepiece') {
+    const onePiece = onePieceIssues(draft.format, draft.leader, draft.entries);
+    if (onePiece.leader) issues.push({ target: 'leader', message: onePiece.leader });
+    for (const entry of draft.entries) {
+      const message = onePiece.cards.get(entry.card.serial_set.trim());
+      if (message) issues.push({ target: { cardKey: entry.key }, message });
+    }
+  }
+
+  // --- Yu-Gi-Oh!: partes del mazo, tamaños de Extra/Side, prohibidas -------
+  if (draft.game === 'yugioh') {
+    const yugioh = yugiohIssues(draft.format, draft.entries);
+    for (const message of yugioh.zones) issues.push({ target: 'cards', message });
+    for (const entry of draft.entries) {
+      const message = yugioh.entries.get(entry.key);
+      if (message) issues.push({ target: { cardKey: entry.key }, message });
+    }
+  }
+
+  // --- Tamaño (solo el mazo principal: Extra y Side no cuentan) ------------
+  const mainCount = draft.entries
+    .filter((entry) => entry.zone === 'main')
+    .reduce((total, entry) => total + entry.quantity, 0);
   const leaderCount = rules.leaderCountsTowardSize ? (draft.leader ? 1 : 0) + (draft.partner ? 1 : 0) : 0;
   const size = mainCount + leaderCount;
   const required = sizeRequirement(format);
 
-  if (draft.entries.length === 0) {
+  if (draft.entries.every((entry) => entry.zone !== 'main')) {
     issues.push({ target: 'cards', message: 'Agregá al menos una carta' });
   } else if (required.min !== undefined && size < required.min) {
     issues.push({
@@ -206,7 +251,9 @@ export function validateDeck(draft: DeckDraft, format: Format | undefined): Deck
       group.total += entry.quantity;
       group.keys.push(entry.key);
       group.exempt ||= rules.isCopyLimitExempt?.(entry.card) ?? false;
-      group.limit ??= rules.ownCopyLimit?.(entry.card);
+      group.limit ??=
+        rules.ownCopyLimit?.(entry.card) ??
+        (draft.game === 'yugioh' ? banlistLimit(entry.card, draft.format) : undefined);
       groups.set(id, group);
     }
     for (const group of groups.values()) {

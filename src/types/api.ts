@@ -154,18 +154,23 @@ export interface CardInput {
   name: string; // 1-100
   serial_set: string; // 1-50
   variant?: string; // 0-50, arte alternativo con el mismo número
-  image: string; // uri
+  image?: string; // uri; vacía o ausente si el proveedor no tiene imagen
   attributes: Record<string, unknown>;
 }
+
+/** Parte del mazo: Yu-Gi-Oh! usa Extra y Side; el resto de los juegos, solo main. */
+export type DeckZone = 'main' | 'extra' | 'side';
 
 export interface CardEntryInput {
   card: CardInput;
   quantity: number; // 1-99
+  zone?: DeckZone; // por defecto main
 }
 
 export interface CardEntry {
   card: Card;
   quantity: number;
+  zone?: DeckZone;
 }
 
 // ---------------------------------------------------------------------------

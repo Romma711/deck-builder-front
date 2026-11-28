@@ -11,12 +11,15 @@ import {
   describeIdentity,
   isCommanderFormat,
 } from '../../lib/deck/commander';
+import { cardIssue, isLeader } from '../../lib/deck/onepiece';
+import { legalityIssue } from '../../lib/deck/pokemon';
+import { MAX_EXTRA, MAX_SIDE, ZONE_LABELS, banlistNotice, defaultZone, isExtraDeckMonster } from '../../lib/deck/yugioh';
 import { DESCRIPTION_MAX, NAME_MAX, validateDeck } from '../../lib/deck/rules';
 import { emptyServerErrors, mapDeckServerErrors, type DeckServerErrors } from '../../lib/deck/serverErrors';
 import { describeError, type ErrorDescription } from '../../lib/forms/errors';
 import { getMyOrgs } from '../../lib/org/myOrgs';
 import { getCurrentUser } from '../../lib/session/currentUser';
-import type { CatalogPrint, Organization } from '../../types/api';
+import type { CardInput, CatalogPrint, DeckZone, Organization } from '../../types/api';
 import { RequireAuth } from '../auth/RequireAuth';
 import { FormatRulesSummary, GameFormatSelector } from '../catalog/GameFormatSelector';
 import { Alert } from '../ui/Alert';
@@ -28,6 +31,7 @@ import { Textarea } from '../ui/Textarea';
 import { CardSearch } from './CardSearch';
 import { DeckCardList } from './DeckCardList';
 import { DeckValidationPanel } from './DeckValidationPanel';
+import { GamePicker, type GameChoice } from './GamePicker';
 import { LeaderSlots } from './LeaderSlots';
 
 const PANEL_ID = 'deck-validation-panel';
@@ -52,7 +56,12 @@ export function DeckEditor({ deckId }: Props) {
   );
 }
 
-type LoadState = { status: 'loading' } | { status: 'ready' } | { status: 'error'; error: ErrorDescription };
+type LoadState =
+  | { status: 'loading' }
+  // Mazo nuevo sin juego en la URL: primero se elige juego y formato.
+  | { status: 'picking'; initial?: GameChoice }
+  | { status: 'ready' }
+  | { status: 'error'; error: ErrorDescription };
 
 function DeckEditorContent({ deckId }: Props) {
   const isNew = !deckId;
@@ -64,7 +73,6 @@ function DeckEditorContent({ deckId }: Props) {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<ErrorDescription | null>(null);
   const [serverErrors, setServerErrors] = useState<DeckServerErrors>(emptyServerErrors);
-  const [pendingGame, setPendingGame] = useState<{ game: string; format: string } | null>(null);
   const [orgs, setOrgs] = useState<Organization[] | null>(null);
   const leaving = useRef(false);
 
@@ -75,19 +83,49 @@ function DeckEditorContent({ deckId }: Props) {
       .catch(() => setOrgs([]));
   }, []);
 
-  // --- Carga inicial: mazo nuevo (espera al catálogo y a las orgs) ------------
-  useEffect(() => {
-    if (deckId || catalog.status !== 'ready' || orgs === null || baseline) return;
-    // Preselección por URL (?game=&format=&org=) o el primer juego/formato del catálogo.
+  /** Arranca el borrador de un mazo nuevo en el juego elegido (queda fijo). */
+  function startNewDeck(choice: GameChoice) {
     const params = new URLSearchParams(window.location.search);
-    const game = catalog.games.find((g) => g.code === params.get('game')) ?? catalog.games[0];
-    const format = game?.formats?.find((f) => f.code === params.get('format')) ?? game?.formats?.[0];
-    const org = orgs.find((o) => o.id === params.get('org'));
-    const initial = { ...emptyDraft(game?.code ?? '', format?.code ?? ''), orgId: org?.id };
+    const org = orgs?.find((o) => o.id === params.get('org'));
+    const initial = { ...emptyDraft(choice.game, choice.format), orgId: org?.id };
     dispatch({ type: 'reset', draft: initial });
     setBaseline(initial);
     setLoad({ status: 'ready' });
-  }, [deckId, catalog.status, catalog.games, orgs, baseline]);
+    // La URL refleja la elección: recargar no vuelve a preguntar.
+    params.set('game', choice.game);
+    params.set('format', choice.format);
+    window.history.replaceState(null, '', `${window.location.pathname}?${params}`);
+  }
+
+  /** Vuelve al paso de elegir juego (solo con el mazo nuevo todavía vacío). */
+  function backToPicker() {
+    const params = new URLSearchParams(window.location.search);
+    params.delete('game');
+    params.delete('format');
+    const query = params.toString();
+    window.history.replaceState(null, '', query ? `${window.location.pathname}?${query}` : window.location.pathname);
+    setBaseline(null);
+    setLoad({ status: 'picking', initial: { game: draft.game, format: draft.format } });
+  }
+
+  // --- Carga inicial: mazo nuevo (espera al catálogo y a las orgs) ------------
+  useEffect(() => {
+    if (deckId || catalog.status !== 'ready' || orgs === null || baseline || load.status !== 'loading') return;
+    // Con ?game= válido (enlaces directos) se saltea el paso de elegir juego.
+    const params = new URLSearchParams(window.location.search);
+    const game = catalog.games.find((g) => g.code === params.get('game'));
+    if (!game) {
+      setLoad({ status: 'picking' });
+      return;
+    }
+    const format =
+      game.formats?.find((f) => f.code === params.get('format')) ??
+      game.formats?.find((f) => f.code === 'standard') ??
+      game.formats?.[0];
+    startNewDeck({ game: game.code, format: format?.code ?? '' });
+    // startNewDeck solo lee estado ya cargado (orgs); no hace falta como dependencia.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [deckId, catalog.status, catalog.games, orgs, baseline, load.status]);
 
   // --- Carga inicial: edición (solo el dueño) --------------------------------
   useEffect(() => {
@@ -130,16 +168,38 @@ function DeckEditorContent({ deckId }: Props) {
   const commanderFormat = isCommanderFormat(draft.game, draft.format);
   const leader = draft.leader;
   const identity = validation.commanderIdentity;
-  const canLead = (card: CatalogPrint) => requiresLeader && (!commanderFormat || canBeCommander(card, draft.format));
-  const canPartner = (card: CatalogPrint) =>
-    requiresLeader && leader !== undefined && (!commanderFormat || canPair(leader, card));
+  const canLead = (card: CatalogPrint) =>
+    requiresLeader &&
+    (draft.game === 'onepiece' ? isLeader(card) : !commanderFormat || canBeCommander(card, draft.format));
+  // En One Piece un Leader solo va en el slot de líder (CR 5-1-2-1).
+  const canAdd = (card: CatalogPrint) => draft.game !== 'onepiece' || !isLeader(card);
+  const canPartner = (card: CatalogPrint) => commanderFormat && leader !== undefined && canPair(leader, card);
+  // Yu-Gi-Oh!: Main, Extra y Side Deck.
+  const yugioh = draft.game === 'yugioh';
+  const addCard = (card: CardInput, zone?: DeckZone) =>
+    dispatch({ type: 'addCard', card, zone: zone ?? (yugioh ? defaultZone(card) : 'main') });
+  const deckZones = yugioh
+    ? [
+        { zone: 'main' as const, label: ZONE_LABELS.main },
+        { zone: 'extra' as const, label: ZONE_LABELS.extra, max: MAX_EXTRA },
+        { zone: 'side' as const, label: ZONE_LABELS.side, max: MAX_SIDE },
+      ]
+    : undefined;
+  const zonesFor = (entry: { card: CardInput }): DeckZone[] =>
+    isExtraDeckMonster(entry.card) ? ['extra', 'side'] : ['main', 'side'];
+
   const warningFor = (card: CatalogPrint) => {
+    if (draft.game === 'pokemon') return legalityIssue(card, draft.format);
+    if (yugioh) return banlistNotice(card, draft.format);
+    if (draft.game === 'onepiece') return isLeader(card) ? undefined : cardIssue(card, leader, draft.format);
     if (!identity) return undefined;
     const outside = colorIdentity(card).some((color) => !identity.includes(color));
     return outside ? `Fuera de la identidad de tu comandante (${describeIdentity(identity)})` : undefined;
   };
-  // El slot de partner aparece si el comandante admite uno (o ya hay uno cargado).
-  const showPartner = leader !== undefined && (!commanderFormat || allowsPartner(leader) || draft.partner !== undefined);
+  // El slot de partner solo existe en Commander/Brawl, y aparece si el
+  // comandante admite uno (o ya hay uno cargado). One Piece no tiene partner.
+  const showPartner =
+    leader !== undefined && commanderFormat && (allowsPartner(leader) || draft.partner !== undefined);
 
   // Aviso del navegador al salir con cambios sin guardar.
   useEffect(() => {
@@ -158,14 +218,6 @@ function DeckEditorContent({ deckId }: Props) {
   }, [draft]);
 
   // --- Acciones --------------------------------------------------------------
-  function changeGameFormat(next: { game: string; format: string }) {
-    const hasCards = draft.entries.length > 0 || draft.leader !== undefined;
-    if (next.game !== draft.game && hasCards) {
-      setPendingGame(next);
-      return;
-    }
-    dispatch({ type: 'setGameFormat', ...next });
-  }
 
   /** Lleva el foco al primer problema: el nombre si es lo único, si no el panel de estado. */
   function focusFirstProblem() {
@@ -214,7 +266,13 @@ function DeckEditorContent({ deckId }: Props) {
     return <Alert title="No se pudieron cargar los juegos" message={catalog.errorMessage} />;
   }
 
-  if (load.status === 'loading' || catalog.status !== 'ready') {
+  if (load.status === 'picking' && catalog.status === 'ready') {
+    return (
+      <GamePicker games={catalog.games} initial={load.initial} onStart={startNewDeck} cancelHref="/dashboard" />
+    );
+  }
+
+  if (load.status !== 'ready' || catalog.status !== 'ready') {
     return (
       <p className="text-sm text-slate-400" role="status">
         {isNew ? 'Preparando el editor…' : 'Cargando mazo…'}
@@ -254,35 +312,24 @@ function DeckEditorContent({ deckId }: Props) {
             onChange={(event) => dispatch({ type: 'setField', field: 'name', value: event.target.value })}
           />
           <div className="flex flex-col gap-2">
+            {/* El juego queda fijo: se eligió antes (o es el del mazo). El formato sí se puede cambiar. */}
             <GameFormatSelector
               selection={{ game: draft.game, format: draft.format }}
-              onChange={changeGameFormat}
-              lockGame={!isNew}
+              onChange={(next) => dispatch({ type: 'setGameFormat', ...next })}
+              lockGame
               formatError={serverErrors.fields.format}
             />
+            {isNew && draft.entries.length === 0 && !draft.leader && (
+              <button
+                type="button"
+                onClick={backToPicker}
+                className="self-start text-xs text-indigo-300 hover:underline focus-visible:outline-2 focus-visible:outline-indigo-500"
+              >
+                Elegir otro juego
+              </button>
+            )}
             <FormatRulesSummary game={draft.game} format={draft.format} />
           </div>
-          {pendingGame && (
-            <div role="alertdialog" aria-label="Cambiar de juego" className="flex flex-col gap-2 rounded-lg border border-amber-700 bg-amber-950/40 p-3">
-              <p className="text-sm text-amber-100">
-                Cambiar de juego vacía el mazo: las cartas son de otro catálogo.
-              </p>
-              <div className="flex gap-2">
-                <Button
-                  variant="danger"
-                  onClick={() => {
-                    dispatch({ type: 'setGameFormat', ...pendingGame });
-                    setPendingGame(null);
-                  }}
-                >
-                  Cambiar y vaciar
-                </Button>
-                <Button variant="ghost" onClick={() => setPendingGame(null)}>
-                  Cancelar
-                </Button>
-              </div>
-            </div>
-          )}
         </div>
         <div className="flex flex-col gap-4">
           <Textarea
@@ -328,9 +375,11 @@ function DeckEditorContent({ deckId }: Props) {
           game={draft.game}
           canLead={canLead}
           canPartner={canPartner}
+          canAdd={canAdd}
           leaderLabel={commanderFormat ? 'Commander' : 'Líder'}
           warningFor={warningFor}
-          onAdd={(card) => dispatch({ type: 'addCard', card })}
+          onAdd={(card) => addCard(card)}
+          onAddToSide={yugioh ? (card) => addCard(card, 'side') : undefined}
           onSetLeader={(card) => dispatch({ type: 'setLeader', card })}
           onSetPartner={(card) => dispatch({ type: 'setPartner', card })}
         />
@@ -358,6 +407,9 @@ function DeckEditorContent({ deckId }: Props) {
             />
           )}
           <DeckCardList
+            zones={deckZones}
+            zonesFor={zonesFor}
+            onMove={(key, zone) => dispatch({ type: 'moveCard', key, zone })}
             entries={draft.entries}
             validation={validation}
             serverErrors={serverErrors.cards}
