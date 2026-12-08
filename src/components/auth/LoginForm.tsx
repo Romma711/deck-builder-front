@@ -1,6 +1,7 @@
 import { useState, type SubmitEvent } from 'react';
 import { authApi } from '../../lib/api';
 import { describeError, fieldErrors, type ErrorDescription } from '../../lib/forms/errors';
+import { focusFirstInvalid } from '../../lib/forms/focus';
 import { hasErrors, validateLogin } from '../../lib/forms/validate';
 import { nextFromLocation } from '../../lib/navigation';
 import { Alert } from '../ui/Alert';
@@ -29,11 +30,15 @@ export function LoginForm({ fallbackRedirect = '/dashboard' }: Props) {
 
   async function handleSubmit(event: SubmitEvent) {
     event.preventDefault();
+    const form = event.currentTarget as HTMLFormElement;
     setFormError(null);
 
     const clientErrors = validateLogin(values);
     setErrors(clientErrors);
-    if (hasErrors(clientErrors)) return;
+    if (hasErrors(clientErrors)) {
+      focusFirstInvalid(form);
+      return;
+    }
 
     setLoading(true);
     try {
@@ -44,6 +49,7 @@ export function LoginForm({ fallbackRedirect = '/dashboard' }: Props) {
       // Login usa auth 'none': un 401 nunca dispara refresh ni expulsa la sesión.
       setFormError(describeError(error, LOGIN_ERRORS));
       setErrors(fieldErrors(error, ['username', 'password']));
+      focusFirstInvalid(form);
     } finally {
       setLoading(false);
     }

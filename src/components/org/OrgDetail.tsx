@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type SubmitEvent } from 'react';
 import { decksApi, orgsApi } from '../../lib/api';
 import { describeError, fieldErrors, type ErrorDescription, type ErrorOverrides } from '../../lib/forms/errors';
+import { focusFirstInvalid } from '../../lib/forms/focus';
 import { invalidateMyOrgs } from '../../lib/org/myOrgs';
 import {
   assignableRoles,
@@ -105,7 +106,10 @@ function OrgDetailContent({ orgId }: Props) {
     <div className="flex flex-col gap-10">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex flex-col gap-1">
-          <a href="/orgs" className="text-xs text-slate-400 hover:text-slate-300">
+          <a
+            href="/orgs"
+            className="inline-flex min-h-6 w-fit items-center text-xs text-slate-400 hover:text-slate-300 focus-visible:outline-2 focus-visible:outline-indigo-500"
+          >
             ← Organizaciones
           </a>
           <h1 className="flex flex-wrap items-center gap-3 text-2xl font-bold text-white">
@@ -361,6 +365,7 @@ function OrgSettings({ org, onSaved }: { org: Organization; onSaved: () => Promi
 
   async function handleSubmit(event: SubmitEvent) {
     event.preventDefault();
+    const form = event.currentTarget as HTMLFormElement;
     setFormError(null);
     setSaved(false);
     const clientErrors: typeof errors = {};
@@ -369,7 +374,10 @@ function OrgSettings({ org, onSaved }: { org: Organization; onSaved: () => Promi
       clientErrors.slug = 'Solo minúsculas, números y guiones (máx. 50)';
     }
     setErrors(clientErrors);
-    if (Object.keys(clientErrors).length > 0) return;
+    if (Object.keys(clientErrors).length > 0) {
+      focusFirstInvalid(form);
+      return;
+    }
 
     setSaving(true);
     try {
@@ -380,6 +388,7 @@ function OrgSettings({ org, onSaved }: { org: Organization; onSaved: () => Promi
     } catch (error) {
       setFormError(describeError(error, { ...ORG_ERRORS, CONFLICT: 'Ese slug ya está en uso' }));
       setErrors(fieldErrors(error, ['name', 'slug']));
+      focusFirstInvalid(form);
     } finally {
       setSaving(false);
     }

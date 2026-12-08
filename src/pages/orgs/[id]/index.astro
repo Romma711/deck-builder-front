@@ -8,7 +8,7 @@ import { isUuid } from '../../../lib/ids';
 export const prerender = false;
 
 const { id } = Astro.params;
-if (!isUuid(id)) return new Response(null, { status: 404 });
+if (!isUuid(id)) return Astro.rewrite('/404');
 ---
 
 <Layout title="Organización — Deck Builder" noindex>

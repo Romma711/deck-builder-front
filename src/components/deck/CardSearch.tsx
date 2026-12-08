@@ -286,7 +286,7 @@ export function CardSearch({
                           aria-expanded={isOpen}
                           aria-controls={listId}
                           onClick={() => setExpanded(isOpen ? null : group.name)}
-                          className="text-xs text-indigo-300 hover:underline focus-visible:outline-2 focus-visible:outline-indigo-500"
+                          className="inline-flex min-h-6 items-center text-xs text-indigo-300 hover:underline focus-visible:outline-2 focus-visible:outline-indigo-500"
                         >
                           {isOpen ? 'Ocultar' : 'Ver'} {group.prints.length} impresiones
                         </button>

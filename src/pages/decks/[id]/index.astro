@@ -1,7 +1,7 @@
 ---
 import Layout from '../../../layouts/Layout.astro';
 import { DeckDetail } from '../../../components/deck/DeckDetail';
-import { catalogApi, decksApi } from '../../../lib/api';
+import { ApiError, catalogApi, decksApi } from '../../../lib/api';
 import { isUuid } from '../../../lib/ids';
 import type { Deck } from '../../../types/api';
 
@@ -12,8 +12,8 @@ export const prerender = false;
 const SERVER_FETCH_TIMEOUT_MS = 1500;
 
 const { id } = Astro.params;
-// Un id mal formado nunca existe: 404 sin pegarle al backend.
-if (!isUuid(id)) return new Response(null, { status: 404 });
+// Un id mal formado nunca existe: la página 404 sin pegarle al backend.
+if (!isUuid(id)) return Astro.rewrite('/404');
 
 // El servidor no tiene el token del usuario: solo ve mazos PÚBLICOS. Un mazo
 // privado (o un fallo/timeout) deja `deck` en null y el cliente lo pide con
@@ -25,10 +25,20 @@ const call = {
   signal: AbortSignal.timeout(SERVER_FETCH_TIMEOUT_MS),
   headers: forwardedFor ? { 'X-Forwarded-For': forwardedFor } : undefined,
 };
+// Si la API dice que no existe, la respuesta es 404 (no un "soft 404" con 200).
+// Para el servidor un mazo privado tampoco existe: el cuerpo de la página es el
+// mismo y el cliente lo vuelve a pedir con la sesión, así que su dueño lo ve igual.
+// Un error de red o un timeout no dicen nada: ahí se queda en 200.
+let notFound = false;
 const [deck, games] = await Promise.all([
-  decksApi.getDeck(id, call).catch((): Deck | null => null),
+  decksApi.getDeck(id, call).catch((error: unknown): Deck | null => {
+    notFound = error instanceof ApiError && error.status === 404;
+    return null;
+  }),
   catalogApi.listGames(call).then(({ data }) => data).catch(() => []),
 ]);
+
+if (notFound) Astro.response.status = 404;
 
 const game = deck ? games.find((g) => g.code === deck.game) : undefined;
 const formatName = deck ? (game?.formats?.find((f) => f.code === deck.format)?.name ?? deck.format) : undefined;

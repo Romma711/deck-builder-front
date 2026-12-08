@@ -184,7 +184,7 @@ export function DeckDetail({ deckId, initialDeck }: Props) {
             {deck.owner_username && (
               <a
                 href={`/search?author=${encodeURIComponent(deck.owner_username)}`}
-                className="w-fit text-xs text-slate-400 hover:underline"
+                className="inline-flex min-h-6 w-fit items-center text-xs text-slate-400 hover:underline focus-visible:outline-2 focus-visible:outline-indigo-500"
               >
                 por {deck.owner_username}
               </a>

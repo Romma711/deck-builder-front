@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ApiError, orgsApi } from '../../lib/api';
 import { describeError, type ErrorDescription } from '../../lib/forms/errors';
-import { invalidateMyOrgs } from '../../lib/org/myOrgs';
+import { getMyOrgs, invalidateMyOrgs } from '../../lib/org/myOrgs';
 import { ROLE_DESCRIPTIONS, ROLE_LABELS } from '../../lib/org/roles';
 import { useSession } from '../../lib/session/useSession';
 import type { InvitationPreview } from '../../types/api';
@@ -42,6 +42,22 @@ export function InviteAccept({ token }: { token: string }) {
         }),
       );
   }, [token]);
+
+  // Con sesión, si ya es miembro se avisa de entrada en vez de ofrecer
+  // "Aceptar" (el back igual lo rechaza con 409; esto ahorra el intento).
+  const invitedOrgId = state.status === 'ready' ? state.invitation.org_id : undefined;
+  useEffect(() => {
+    if (!isAuthenticated || !invitedOrgId) return;
+    let cancelled = false;
+    getMyOrgs()
+      .then((orgs) => {
+        if (!cancelled && orgs.some((org) => org.id === invitedOrgId)) setAlreadyMember(true);
+      })
+      .catch(() => undefined); // sin la lista se sigue ofreciendo aceptar
+    return () => {
+      cancelled = true;
+    };
+  }, [isAuthenticated, invitedOrgId]);
 
   async function accept() {
     setAccepting(true);
@@ -88,12 +104,17 @@ export function InviteAccept({ token }: { token: string }) {
           {invitation.inviter_username ? `${invitation.inviter_username} te invita a` : 'Te invitaron a'}
         </p>
         <h1 className="text-2xl font-bold text-white">{invitation.org_name}</h1>
-        <p className="text-sm text-slate-300">
-          Vas a sumarte como <strong>{ROLE_LABELS[invitation.role]}</strong>: {ROLE_DESCRIPTIONS[invitation.role].toLowerCase()}.
-        </p>
-        <p className="text-xs text-slate-400">
-          La invitación vence el <LocalDate value={invitation.expires_at} />.
-        </p>
+        {!alreadyMember && (
+          <>
+            <p className="text-sm text-slate-300">
+              Vas a sumarte como <strong>{ROLE_LABELS[invitation.role]}</strong>:{' '}
+              {ROLE_DESCRIPTIONS[invitation.role].toLowerCase()}.
+            </p>
+            <p className="text-xs text-slate-400">
+              La invitación vence el <LocalDate value={invitation.expires_at} />.
+            </p>
+          </>
+        )}
       </div>
 
       {acceptError && <Alert title={acceptError.title} message={acceptError.message} />}

@@ -1,0 +1,25 @@
+---
+import Layout from '../layouts/Layout.astro';
+
+// Se renderiza en el servidor: así las rutas dinámicas (mazos, orgs,
+// invitaciones) pueden mostrarla con Astro.rewrite('/404') ante un id inválido.
+export const prerender = false;
+---
+
+<Layout title="Página no encontrada — Deck Builder" noindex>
+  <main class="mx-auto flex max-w-xl flex-col items-start gap-4 px-4 py-16">
+    <p class="text-sm font-semibold tracking-wide text-indigo-300 uppercase">Error 404</p>
+    <h1 class="text-2xl font-bold text-white">No encontramos esta página</h1>
+    <p class="text-slate-300">
+      Puede que el enlace esté mal escrito o que la página ya no exista. Si buscabas un mazo, puede haberse
+      borrado o ser privado.
+    </p>
+    <nav aria-label="Seguir navegando" class="flex flex-wrap gap-3">
+      <a href="/" class="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500">
+        Ir al inicio
+      </a>
+      <a href="/search" class="rounded-lg px-4 py-2 text-sm text-slate-300 hover:bg-slate-800">Buscar mazos</a>
+      <a href="/dashboard" class="rounded-lg px-4 py-2 text-sm text-slate-300 hover:bg-slate-800">Mis mazos</a>
+    </nav>
+  </main>
+</Layout>
