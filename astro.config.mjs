@@ -20,5 +20,10 @@ export default defineConfig({
   ],
   vite: {
     plugins: [tailwindcss()],
+    // El build usa su propio caché de Vite. Con uno compartido, un `astro build`
+    // corrido con `astro dev` prendido reescribe las dependencias pre-empaquetadas
+    // del dev con React de producción, y todas las islas fallan con
+    // "_jsxDEV is not a function" hasta borrar node_modules/.vite.
+    cacheDir: process.argv.includes('build') ? 'node_modules/.vite-build' : undefined,
   },
 });
