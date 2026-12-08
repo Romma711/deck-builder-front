@@ -29,6 +29,9 @@ RUN pnpm install --frozen-lockfile --prod
 FROM deps AS build
 ARG PUBLIC_SITE_URL=""
 ENV PUBLIC_SITE_URL=${PUBLIC_SITE_URL}
+# "true" muestra el aviso de demo arriba de todas las páginas.
+ARG PUBLIC_DEMO_MODE=""
+ENV PUBLIC_DEMO_MODE=${PUBLIC_DEMO_MODE}
 COPY . .
 RUN pnpm build
 
