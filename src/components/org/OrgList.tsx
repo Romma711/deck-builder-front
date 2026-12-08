@@ -1,6 +1,7 @@
 import { useEffect, useState, type SubmitEvent } from 'react';
 import { orgsApi } from '../../lib/api';
 import { describeError, fieldErrors, type ErrorDescription } from '../../lib/forms/errors';
+import { focusFirstInvalid } from '../../lib/forms/focus';
 import { getMyOrgs, invalidateMyOrgs } from '../../lib/org/myOrgs';
 import { previewSlug, SLUG_PATTERN } from '../../lib/org/slug';
 import type { Organization } from '../../types/api';
@@ -92,6 +93,7 @@ function CreateOrgForm() {
 
   async function handleSubmit(event: SubmitEvent) {
     event.preventDefault();
+    const form = event.currentTarget as HTMLFormElement;
     setFormError(null);
 
     const clientErrors: typeof errors = {};
@@ -104,7 +106,10 @@ function CreateOrgForm() {
         : 'El nombre no genera un slug válido: escribí uno';
     }
     setErrors(clientErrors);
-    if (Object.keys(clientErrors).length > 0) return;
+    if (Object.keys(clientErrors).length > 0) {
+      focusFirstInvalid(form);
+      return;
+    }
 
     setSaving(true);
     try {
@@ -115,6 +120,7 @@ function CreateOrgForm() {
       setSaving(false);
       setFormError(describeError(error, CREATE_ERRORS));
       setErrors(fieldErrors(error, ['name', 'slug']));
+      focusFirstInvalid(form);
     }
   }
 

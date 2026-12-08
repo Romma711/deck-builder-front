@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type SubmitEvent } from 'react';
 import { decksApi, orgsApi } from '../../lib/api';
 import { describeError, fieldErrors, type ErrorDescription, type ErrorOverrides } from '../../lib/forms/errors';
+import { focusFirstInvalid } from '../../lib/forms/focus';
 import { invalidateMyOrgs } from '../../lib/org/myOrgs';
 import {
   assignableRoles,
@@ -361,6 +362,7 @@ function OrgSettings({ org, onSaved }: { org: Organization; onSaved: () => Promi
 
   async function handleSubmit(event: SubmitEvent) {
     event.preventDefault();
+    const form = event.currentTarget as HTMLFormElement;
     setFormError(null);
     setSaved(false);
     const clientErrors: typeof errors = {};
@@ -369,7 +371,10 @@ function OrgSettings({ org, onSaved }: { org: Organization; onSaved: () => Promi
       clientErrors.slug = 'Solo minúsculas, números y guiones (máx. 50)';
     }
     setErrors(clientErrors);
-    if (Object.keys(clientErrors).length > 0) return;
+    if (Object.keys(clientErrors).length > 0) {
+      focusFirstInvalid(form);
+      return;
+    }
 
     setSaving(true);
     try {
@@ -380,6 +385,7 @@ function OrgSettings({ org, onSaved }: { org: Organization; onSaved: () => Promi
     } catch (error) {
       setFormError(describeError(error, { ...ORG_ERRORS, CONFLICT: 'Ese slug ya está en uso' }));
       setErrors(fieldErrors(error, ['name', 'slug']));
+      focusFirstInvalid(form);
     } finally {
       setSaving(false);
     }

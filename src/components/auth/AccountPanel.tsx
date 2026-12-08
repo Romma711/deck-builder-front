@@ -2,6 +2,7 @@ import { useEffect, useState, type SubmitEvent } from 'react';
 import { authApi } from '../../lib/api';
 import type { User } from '../../types/api';
 import { ACCOUNT_ERRORS, describeError, fieldErrors, type ErrorDescription } from '../../lib/forms/errors';
+import { focusFirstInvalid } from '../../lib/forms/focus';
 import { hasErrors, validateProfile } from '../../lib/forms/validate';
 import { getCurrentUser, setCurrentUser } from '../../lib/session/currentUser';
 import { clearSession } from '../../lib/session/session';
@@ -45,6 +46,7 @@ function AccountPanelContent() {
 
   async function handleSave(event: SubmitEvent) {
     event.preventDefault();
+    const form = event.currentTarget as HTMLFormElement;
     setFormError(null);
     setSaveFeedback(null);
     setErrors({});
@@ -52,6 +54,7 @@ function AccountPanelContent() {
     const clientErrors = validateProfile(values);
     if (hasErrors(clientErrors)) {
       setErrors(clientErrors);
+      focusFirstInvalid(form);
       return;
     }
 
@@ -67,6 +70,7 @@ function AccountPanelContent() {
     } catch (error) {
       setFormError(describeError(error, ACCOUNT_ERRORS));
       setErrors(fieldErrors(error, ['username', 'email']));
+      focusFirstInvalid(form);
     } finally {
       setSaving(false);
     }

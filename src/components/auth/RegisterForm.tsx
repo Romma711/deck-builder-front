@@ -1,6 +1,7 @@
 import { useState, type SubmitEvent } from 'react';
 import { authApi } from '../../lib/api';
 import { ACCOUNT_ERRORS, describeError, fieldErrors, type ErrorDescription } from '../../lib/forms/errors';
+import { focusFirstInvalid } from '../../lib/forms/focus';
 import { hasErrors, validateRegister } from '../../lib/forms/validate';
 import { nextFromLocation } from '../../lib/navigation';
 import { Alert } from '../ui/Alert';
@@ -25,11 +26,15 @@ export function RegisterForm({ fallbackRedirect = '/dashboard' }: Props) {
 
   async function handleSubmit(event: SubmitEvent) {
     event.preventDefault();
+    const form = event.currentTarget as HTMLFormElement;
     setFormError(null);
 
     const clientErrors = validateRegister(values);
     setErrors(clientErrors);
-    if (hasErrors(clientErrors)) return;
+    if (hasErrors(clientErrors)) {
+      focusFirstInvalid(form);
+      return;
+    }
 
     setLoading(true);
     try {
@@ -44,6 +49,7 @@ export function RegisterForm({ fallbackRedirect = '/dashboard' }: Props) {
     } catch (error) {
       setFormError(describeError(error, ACCOUNT_ERRORS));
       setErrors(fieldErrors(error, ['username', 'email', 'password']));
+      focusFirstInvalid(form);
     } finally {
       setLoading(false);
     }
