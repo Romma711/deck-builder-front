@@ -106,7 +106,10 @@ function OrgDetailContent({ orgId }: Props) {
     <div className="flex flex-col gap-10">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex flex-col gap-1">
-          <a href="/orgs" className="text-xs text-slate-400 hover:text-slate-300">
+          <a
+            href="/orgs"
+            className="inline-flex min-h-6 w-fit items-center text-xs text-slate-400 hover:text-slate-300 focus-visible:outline-2 focus-visible:outline-indigo-500"
+          >
             ← Organizaciones
           </a>
           <h1 className="flex flex-wrap items-center gap-3 text-2xl font-bold text-white">
