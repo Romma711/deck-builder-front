@@ -67,7 +67,7 @@ export function CardThumb({ card, size = 'sm', flippable = true }: Props) {
       alt={size === 'lg' ? shown.name : ''}
       loading="lazy"
       decoding="async"
-      className={`${SIZES[size]} shrink-0 bg-slate-800 object-cover`}
+      className={`${SIZES[size]} shrink-0 bg-slate-800 object-contain`}
     />
   );
   if (!canFlip) return img;

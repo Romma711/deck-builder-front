@@ -1,0 +1,16 @@
+---
+/**
+ * Aviso de demo, arriba de todo. Solo aparece si el build se hizo con
+ * PUBLIC_DEMO_MODE=true (variable de build, ver Dockerfile).
+ */
+const demo = import.meta.env.PUBLIC_DEMO_MODE === 'true';
+---
+
+{
+  demo && (
+    <div role="note" class="border-b border-amber-800/60 bg-amber-950/70 px-4 py-2 text-center text-sm text-amber-100">
+      <strong class="font-semibold">Demo:</strong> esta es una versión de prueba. Las cuentas y los mazos pueden
+      borrarse en cualquier momento.
+    </div>
+  )
+}

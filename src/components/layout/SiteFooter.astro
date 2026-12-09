@@ -1,0 +1,23 @@
+---
+/** Pie con el aviso de contenido no oficial (requerido por la Fan Content Policy de Wizards). */
+interface Props {
+  /** Deja lugar a la barra fija de abajo que tiene el editor en celular */
+  bottomBar?: boolean;
+}
+const { bottomBar = false } = Astro.props;
+---
+
+<footer class:list={['mt-auto border-t border-slate-800 bg-slate-950', bottomBar && 'pb-20 lg:pb-0']}>
+  <div class="mx-auto flex max-w-5xl flex-col gap-2 px-4 py-6 text-xs text-slate-400">
+    <p>
+      Deck Builder es un proyecto independiente y no oficial, sin fines de lucro. No está aprobado ni respaldado por
+      Wizards of the Coast, The Pokémon Company, Bandai ni Konami. Las cartas, sus nombres e imágenes son propiedad
+      de sus respectivos dueños.
+    </p>
+    <p>
+      <a href="/legal" class="inline-flex min-h-6 items-center text-slate-300 underline hover:text-white focus-visible:outline-2 focus-visible:outline-indigo-500">
+        Aviso legal, créditos y privacidad
+      </a>
+    </p>
+  </div>
+</footer>
