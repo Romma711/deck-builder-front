@@ -1,0 +1,89 @@
+# Deck Builder completo en tu máquina: front, API y base de datos.
+#
+#   docker compose up -d --build --wait   levanta todo en http://localhost:4321
+#   docker compose run --rm seed          carga las cartas y los mazos de ejemplo
+#
+# La API se descarga y compila desde GitHub: no hace falta clonarla.
+# Es un entorno local de demostración, con claves de base fijas. Para publicar
+# el sitio, usá la guía de deploy del repo deck-builder.
+name: deck-builder-demo
+
+x-api: &api
+  image: deck-builder-demo-api
+  environment: &api-env
+    APP_ENV: production
+    DATABASE_URL: postgres://deckbuilder:deckbuilder@db:5432/deckbuilder?sslmode=disable
+    MEDIA_BASE_URL: http://localhost:4321/media
+
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - ./docker/postgres-init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      # Por TCP: durante la inicialización Postgres solo escucha en el socket.
+      test: ['CMD', 'pg_isready', '-h', '127.0.0.1', '-U', 'postgres']
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  api:
+    <<: *api
+    build: https://github.com/Romma711/deck-builder.git#master:deck-builder-api
+    depends_on:
+      db:
+        condition: service_healthy
+    # La clave JWT se genera en cada arranque, así no queda ninguna en el repo.
+    # Al reiniciar la API hay que volver a iniciar sesión.
+    entrypoint:
+      - sh
+      - -c
+      - export SECRET_SIGNING_KEY="$$(head -c 48 /dev/urandom | base64 -w0)"; exec api
+    volumes:
+      - media:/var/lib/deckbuilder/media
+    healthcheck:
+      test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:8080/readyz']
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  web:
+    build:
+      context: .
+      args:
+        PUBLIC_SITE_URL: http://localhost:4321
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      API_INTERNAL_URL: http://api:8080
+
+  proxy:
+    image: caddy:2-alpine
+    depends_on:
+      web:
+        condition: service_healthy
+    ports:
+      - '127.0.0.1:4321:80'
+    volumes:
+      - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
+
+  # Cartas y mazos de ejemplo: se corre a mano y se puede repetir.
+  seed:
+    <<: *api
+    profiles: [seed]
+    environment:
+      <<: *api-env
+      API_URL: http://api:8080
+      SITE_URL: http://localhost:4321
+    depends_on:
+      api:
+        condition: service_healthy
+    entrypoint: ['sh', '-ec', '/usr/local/bin/sync; demoseed']
+
+volumes:
+  pgdata:
+  media:
