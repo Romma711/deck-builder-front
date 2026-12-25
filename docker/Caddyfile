@@ -1,0 +1,9 @@
+# Un solo origen, como en producción: /api y /media van a la API; el resto, al front.
+:80 {
+	encode zstd gzip
+
+	@api path /api/* /media/*
+	reverse_proxy @api api:8080
+
+	reverse_proxy web:4321
+}
